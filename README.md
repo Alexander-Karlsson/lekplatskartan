@@ -255,33 +255,16 @@ Production uses SMTP with STARTTLS. Configure `Email:Smtp:Host`, `Port` (default
 
 ### Browser tests for accounts, photos and community
 
-Run from the repo root. The commands below use a separate local test database. The import from the OSM fixture runs the migrations first.
+Run from the repo root with local PostGIS and the PostgreSQL client tools. For first-time Chromium setup, run `npm --prefix web ci` and `npm --prefix web exec -- playwright install chromium`. The database role must be able to recreate the test database.
 
 ```sh
-timeout 30 createdb -h localhost -U lekplatskartan lekplatskartan_e2e
-export ConnectionStrings__Default='Host=localhost;Port=5432;Database=lekplatskartan_e2e;Username=lekplatskartan;Password=lekplatskartan-dev'
-export ASPNETCORE_ENVIRONMENT=E2E Auth__AllowHttp=true Auth__RequireConfirmedEmail=true RateLimits__AuthPerMinute=100
-export Auth__AdminEmails__0="foto-admin-$(timeout 5 date +%s)@example.test"
-export Email__PickupDirectory="$(timeout 10 mktemp -d)"
-export Storage__FileSystem__Root="$(timeout 10 mktemp -d)"
-timeout 300 dotnet build -c Release
-timeout 120 dotnet run -c Release --no-build --project src/Lekplatskartan.Importer -- osm --file tests/fixtures/pilot-sample.osm
-timeout 120 npm --prefix web ci
-timeout 120 npm --prefix web run build
-timeout 120 npm --prefix web exec -- playwright install chromium
-
-nohup timeout 300 dotnet src/Lekplatskartan.Api/bin/Release/net10.0/Lekplatskartan.Api.dll --urls http://localhost:5080 --webroot "$PWD/web/dist" > /tmp/lekplatskartan-e2e-api.log 2>&1 &
-api_pid=$!
-nohup timeout 300 dotnet tests/Lekplatskartan.E2E.Host/bin/Release/net10.0/Lekplatskartan.E2E.Host.dll "$PWD/web/dist" > /tmp/lekplatskartan-e2e-google.log 2>&1 &
-google_api_pid=$!
-trap 'kill "$api_pid" "$google_api_pid" 2>/dev/null || true' EXIT
-timeout 45 curl --retry 30 --retry-connrefused --retry-delay 1 --fail http://localhost:5080/health/ready
-timeout 45 curl --retry 30 --retry-connrefused --retry-delay 1 --fail http://localhost:5081/health/ready
-timeout 240 npm --prefix web run test:e2e
-kill "$api_pid" "$google_api_pid"
+scripts/e2e.sh --build
+scripts/e2e.sh --project=mobile -g "photo" --repeat-each=5
 ```
 
-The email flow uses the confirmation link from the test directory. The test host on port 5081 runs the same API and simulates Google's HTTP responses in the test environment. Playwright goes through Google's sign-in button, callback, registration and renewed sign-in. A test with a real Google account requires an OAuth client from the steps above. The suite in `web/e2e/` also covers photos and community flows.
+The script resets `lekplatskartan_e2e` on each run, imports the OSM fixture with migrations, and creates fresh photo storage and mail pickup directories. Override `ConnectionStrings__Default` to use another database whose name ends in `_e2e`. The script refuses to start if ports 5080 or 5081 are in use or either API process is already running. CI sets the same environment variables and uses a fresh PostGIS service.
+
+Both processes share the database and photo root. Only the API on port 5080 runs the photo worker. The test host on port 5081 runs the same API and simulates Google's HTTP responses for sign-in, callback and registration. The email flow uses the confirmation link from the test mail directory. A test with a real Google account requires an OAuth client from the steps above.
 
 ## Tags, ratings and reviews
 
