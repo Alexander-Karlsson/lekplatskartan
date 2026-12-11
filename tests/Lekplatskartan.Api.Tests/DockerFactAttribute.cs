@@ -10,7 +10,8 @@ public sealed class DockerFactAttribute : FactAttribute
         [CallerFilePath] string? sourceFilePath = null,
         [CallerLineNumber] int sourceLineNumber = 0) : base(sourceFilePath, sourceLineNumber)
     {
-        if (!string.Equals(Environment.GetEnvironmentVariable("CI"), "true", StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(PostgisFixture.ExternalVariable)) &&
+            !string.Equals(Environment.GetEnvironmentVariable("CI"), "true", StringComparison.OrdinalIgnoreCase))
         {
             SkipExceptions = [typeof(DockerUnavailableException)];
         }

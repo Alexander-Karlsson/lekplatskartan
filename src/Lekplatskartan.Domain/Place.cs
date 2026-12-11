@@ -5,6 +5,7 @@ namespace Lekplatskartan.Domain;
 public sealed class Place
 {
     public Guid Id { get; set; }
+    public ICollection<PlaceSourceFact> Facts { get; } = new List<PlaceSourceFact>();
     public required string Slug { get; set; }
     public required string Name { get; set; }
     public PlaceKind Kind { get; set; } = PlaceKind.Playground;

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6" generator="Fictional test fixture">
+  <!-- Fictional boundaries and playgrounds. -->
+  <node id="1" lat="58.35" lon="12.10"/>
+  <node id="2" lat="58.35" lon="12.50"/>
+  <node id="3" lat="58.46" lon="12.50"/>
+  <node id="4" lat="58.46" lon="12.10"/>
+  <node id="5" lat="58.20" lon="12.10"/>
+  <node id="6" lat="58.20" lon="12.50"/>
+  <node id="7" lat="58.313" lon="12.215"/>
+  <node id="8" lat="58.313" lon="12.216"/>
+  <node id="9" lat="58.314" lon="12.216"/>
+  <node id="10" lat="58.314" lon="12.215"/>
+  <node id="11" lat="58.41" lon="12.31"/>
+  <node id="12" lat="58.41" lon="12.32"/>
+  <node id="13" lat="58.42" lon="12.32"/>
+  <node id="14" lat="58.42" lon="12.31"/>
+  <node id="15" lat="58.412" lon="12.312"/>
+  <node id="16" lat="58.412" lon="12.318"/>
+  <node id="17" lat="58.418" lon="12.318"/>
+  <node id="18" lat="58.418" lon="12.312"/>
+  <node id="101" lat="58.31" lon="12.22"><tag k="leisure" v="playground"/><tag k="name" v="Ängens lekplats"/><tag k="lit" v="yes"/><tag k="wheelchair" v="yes"/></node>
+  <node id="102" lat="58.312" lon="12.222"><tag k="leisure" v="indoor_play"/><tag k="name" v="Lekladan"/></node>
+  <node id="103" lat="58.3103" lon="12.2203"><tag k="leisure" v="playground"/><tag k="access" v="private"/></node>
+  <node id="104" lat="58.60" lon="12.60"><tag k="leisure" v="playground"/></node>
+  <node id="105" lat="58.38" lon="12.32"><tag k="leisure" v="splash_pad"/><tag k="name" v="Plaskdammen"/></node>
+  <node id="106" lat="58.33" lon="12.24"><tag k="leisure" v="playground"/><tag k="name" v="Ängens lekplats"/></node>
+  <way id="201"><nd ref="1"/><nd ref="2"/><nd ref="3"/><nd ref="4"/><nd ref="1"/></way>
+  <way id="202"><nd ref="5"/><nd ref="6"/><nd ref="2"/><nd ref="1"/><nd ref="5"/></way>
+  <way id="203"><nd ref="7"/><nd ref="8"/><nd ref="9"/><nd ref="10"/><nd ref="7"/><tag k="leisure" v="playground"/><tag k="addr:street" v="Provvägen"/><tag k="surface" v="sand"/></way>
+  <way id="204"><nd ref="11"/><nd ref="12"/><nd ref="13"/></way>
+  <way id="205"><nd ref="13"/><nd ref="14"/><nd ref="11"/></way>
+  <way id="206"><nd ref="15"/><nd ref="16"/><nd ref="17"/><nd ref="18"/><nd ref="15"/></way>
+  <relation id="301">
+    <member type="way" ref="201" role="outer"/>
+    <tag k="type" v="boundary"/><tag k="boundary" v="administrative"/><tag k="admin_level" v="7"/>
+    <tag k="ref:scb" v="1487"/><tag k="name" v="Vänersborg"/>
+  </relation>
+  <relation id="302">
+    <member type="way" ref="202" role="outer"/>
+    <tag k="type" v="boundary"/><tag k="boundary" v="administrative"/><tag k="admin_level" v="7"/>
+    <tag k="ref:scb" v="1488"/><tag k="name" v="Trollhättan"/>
+  </relation>
+  <relation id="303">
+    <member type="way" ref="204" role="outer"/><member type="way" ref="205" role="outer"/>
+    <member type="way" ref="206" role="inner"/>
+    <tag k="type" v="multipolygon"/><tag k="leisure" v="playground"/><tag k="name" v="Ringparken"/>
+  </relation>
+</osm>

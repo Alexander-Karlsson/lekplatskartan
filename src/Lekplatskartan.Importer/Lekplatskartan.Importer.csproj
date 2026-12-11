@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Lekplatskartan.Api/Lekplatskartan.Api.csproj" />
+    <PackageReference Include="OsmSharp" />
+    <PackageReference Include="CsvHelper" />
+  </ItemGroup>
+</Project>
