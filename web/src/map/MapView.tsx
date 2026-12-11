@@ -33,7 +33,7 @@ export function MapView({ initialBounds, features, selectedId, target, onViewpor
   const [west, south, east, north] = initialBounds;
   const initialViewState = {
     bounds: [[west, south], [east, north]] as [Position, Position],
-    fitBoundsOptions: { padding: { top: 24, right: 24, bottom: 36, left: 24 } },
+    fitBoundsOptions: { padding: { top: 28, right: 64, bottom: 48, left: 28 } },
   };
 
   useEffect(() => {
@@ -97,17 +97,24 @@ export function MapView({ initialBounds, features, selectedId, target, onViewpor
           }}
         >
           <Source id="places" type="geojson" data={features} cluster clusterRadius={50} clusterMaxZoom={14}>
+            <Layer id="place-pin-halo" type="circle" filter={['!', ['has', 'point_count']]}
+              paint={{
+                'circle-color': ['match', ['get', 'kind'], 'indoor_play', '#c4511e', 'splash_pad', '#1568a8', '#127a42'],
+                'circle-radius': ['case', ['==', ['get', 'id'], selectedId ?? ''], 20, 14],
+                'circle-opacity': 0.22,
+                'circle-blur': 0.55,
+              }} />
             <Layer id="place-clusters" type="circle" filter={['has', 'point_count']}
-              paint={{ 'circle-color': '#237549', 'circle-radius': ['step', ['get', 'point_count'], 17, 25, 22, 100, 27], 'circle-stroke-width': 2, 'circle-stroke-color': '#fff' }} />
+              paint={{ 'circle-color': '#0e6b3a', 'circle-radius': ['step', ['get', 'point_count'], 18, 25, 23, 100, 28], 'circle-stroke-width': 2, 'circle-stroke-color': '#fffdf9' }} />
             <Layer id="place-cluster-count" type="symbol" filter={['has', 'point_count']}
-              layout={{ 'text-field': '{point_count_abbreviated}', 'text-size': 13 }}
+              layout={{ 'text-field': '{point_count_abbreviated}', 'text-size': 14 }}
               paint={{ 'text-color': '#fff' }} />
             <Layer id="place-pins" type="circle" filter={['!', ['has', 'point_count']]}
               paint={{
-                'circle-color': ['match', ['get', 'kind'], 'indoor_play', '#a04723', 'splash_pad', '#1866ad', '#237549'],
-                'circle-radius': ['case', ['==', ['get', 'id'], selectedId ?? ''], 11, 7],
+                'circle-color': ['match', ['get', 'kind'], 'indoor_play', '#c4511e', 'splash_pad', '#1568a8', '#127a42'],
+                'circle-radius': ['case', ['==', ['get', 'id'], selectedId ?? ''], 11, 7.5],
                 'circle-stroke-width': ['case', ['==', ['get', 'id'], selectedId ?? ''], 3, 2],
-                'circle-stroke-color': '#fff',
+                'circle-stroke-color': '#fffdf9',
               }} />
           </Source>
           <NavigationControl position="top-right" />

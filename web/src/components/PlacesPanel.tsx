@@ -12,9 +12,9 @@ export function PlaceFilters({ filters, onChange }: { filters: Filters; onChange
   }
   return (
     <div className="chips" role="group" aria-label={t('filters')}>
-      {kinds.map(kind => <button type="button" key={kind} aria-pressed={filters.kinds.includes(kind)}
+      {kinds.map(kind => <button type="button" className={`chip chip-${kind}`} key={kind} aria-pressed={filters.kinds.includes(kind)}
         onClick={() => onChange({ ...filters, kinds: toggle(filters.kinds, kind) })}>{t(`kinds.${kind}`)}</button>)}
-      {facts.map(fact => <button type="button" key={fact} aria-pressed={filters.facts.includes(fact)}
+      {facts.map(fact => <button type="button" className={`chip chip-${fact}`} key={fact} aria-pressed={filters.facts.includes(fact)}
         onClick={() => onChange({ ...filters, facts: toggle(filters.facts, fact) })}>{t(`filterFacts.${fact}`)}</button>)}
     </div>
   );
@@ -38,21 +38,26 @@ export function PlacesPanel({ places = [], centre, distances, truncated, status 
     distanceTo(a.geometry.coordinates, centre) - distanceTo(b.geometry.coordinates, centre)) : places;
   return (
     <section className="places-panel" aria-labelledby="places-title">
-      <h2 id="places-title">{t('places')}</h2>
+      <div className="panel-heading">
+        <h2 id="places-title">{t('places')}</h2>
+      </div>
       {children}
-      {status === 'pending' && <p role="status">{t('loading')}</p>}
-      {status === 'error' && <p role="alert">{t('error')}</p>}
+      {status === 'pending' && <p className="panel-note" role="status">{t('loading')}</p>}
+      {status === 'error' && <p className="panel-note" role="alert">{t('error')}</p>}
       {status === 'success' && (places.length === 0
-        ? <p className="empty-state">{t(distances ? 'nearbyEmpty' : 'empty')}</p>
+        ? <p className="empty-state"><span className="kind-mark kind-playground" aria-hidden="true" />{t(distances ? 'nearbyEmpty' : 'empty')}</p>
         : <>
-          <p role="status">{t(truncated ? 'countTruncated' : 'count', { count: places.length })}</p>
+          <p className="result-count" role="status">{t(truncated ? 'countTruncated' : 'count', { count: places.length })}</p>
           <ul className="place-list">
             {sorted.slice(0, 50).map(place => {
               const { id, name, kind } = place.properties;
               const distance = distances?.get(id);
-              return <li key={id}><button type="button" aria-pressed={id === selectedId} onClick={() => onSelect?.(place)}>
-                <strong>{name}</strong>
-                <span>{t(`kinds.${kind}`)}{distance !== undefined && ` · ${t('meters', { meters: Math.round(distance) })}`}</span>
+              return <li key={id}><button type="button" className="place-button" aria-pressed={id === selectedId} onClick={() => onSelect?.(place)}>
+                <span className={`kind-mark kind-${kind}`} aria-hidden="true" />
+                <span className="place-copy">
+                  <strong>{name}</strong>
+                  <span>{t(`kinds.${kind}`)}{distance !== undefined && ` · ${t('meters', { meters: Math.round(distance) })}`}</span>
+                </span>
               </button></li>;
             })}
           </ul>

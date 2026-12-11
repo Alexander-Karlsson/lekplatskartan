@@ -55,8 +55,14 @@ export function App() {
   return (
     <div className="app">
       <header className="app-bar">
-        <h1>{t('title')}</h1>
-        <input type="search" aria-label={t('search')} placeholder={t('search')} disabled />
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true" />
+          <h1>{t('title')}</h1>
+        </div>
+        <div className="search-field">
+          <span className="search-icon" aria-hidden="true" />
+          <input className="search" type="search" aria-label={t('search')} placeholder={t('search')} disabled />
+        </div>
       </header>
       <main className="workspace">
         <MapView initialBounds={pilotBounds} features={mapPlaces} selectedId={selectedId} target={target}
@@ -64,15 +70,15 @@ export function App() {
         <PlacesPanel places={list} centre={viewport.centre} distances={distances} truncated={!position && mapPlaces.truncated}
           status={position ? nearby.status : places.status} selectedId={selectedId} onSelect={selectFromList}>
           <div className="panel-actions">
-            <button type="button" onClick={locate} disabled={locationStatus === 'pending'}>{t('nearMe')}</button>
-            {position && <button type="button" onClick={() => setPosition(null)}>{t('inView')}</button>}
+            <button type="button" className="button button-primary" onClick={locate} disabled={locationStatus === 'pending'}>{t('nearMe')}</button>
+            {position && <button type="button" className="button button-secondary" onClick={() => setPosition(null)}>{t('inView')}</button>}
           </div>
-          {locationStatus && <p role={locationStatus === 'pending' ? 'status' : 'alert'}>{t(`location.${locationStatus}`)}</p>}
+          {locationStatus && <p className="panel-note" role={locationStatus === 'pending' ? 'status' : 'alert'}>{t(`location.${locationStatus}`)}</p>}
           <PlaceFilters filters={filters} onChange={setFilters} />
-          {selectedId && <div>
-            <button type="button" className="close-card" onClick={() => setSelectedId(undefined)}>{t('closeDetails')}</button>
-            {detail.isPending && <p role="status">{t('detailLoading')}</p>}
-            {detail.isError && <p role="alert">{t('detailError')}</p>}
+          {selectedId && <div className="place-detail">
+            <button type="button" className="button button-quiet close-card" onClick={() => setSelectedId(undefined)}>{t('closeDetails')}</button>
+            {detail.isPending && <p className="panel-note" role="status">{t('detailLoading')}</p>}
+            {detail.isError && <p className="panel-note" role="alert">{t('detailError')}</p>}
             {detail.data && <PlaceCard place={detail.data} />}
           </div>}
         </PlacesPanel>
