@@ -85,11 +85,33 @@ internal static class AccountEndpoints
             submissions = (await db.PlaceSubmissions.AsNoTracking().Where(s => s.UserId == user.Id).ToListAsync(ct))
                 .Select(s => new { s.PlaceId, s.Status, s.CreatedAt, s.ReviewedAt, s.Reason, payload = JsonSerializer.Deserialize<JsonElement>(s.Payload) }),
             suggestions = (await db.EditSuggestions.AsNoTracking().Where(s => s.UserId == user.Id).ToListAsync(ct))
-                .Select(s => new { s.Id, s.PlaceId, s.Kind, s.Status, s.Comment, s.CreatedAt, s.ReviewedAt, s.Reason,
-                    payload = JsonSerializer.Deserialize<JsonElement>(s.Payload) }),
+                .Select(s => new
+                {
+                    s.Id,
+                    s.PlaceId,
+                    s.Kind,
+                    s.Status,
+                    s.Comment,
+                    s.CreatedAt,
+                    s.ReviewedAt,
+                    s.Reason,
+                    payload = JsonSerializer.Deserialize<JsonElement>(s.Payload)
+                }),
             reports = await db.Reports.AsNoTracking().Where(r => r.ReporterId == user.Id).OrderBy(r => r.CreatedAt)
-                .Select(r => new { r.Id, r.TargetType, r.TargetId, r.Reason, r.Text, r.ContentUrl, r.Declaration, r.Status,
-                    r.CreatedAt, r.HandledAt, r.StatementOfReasons }).ToListAsync(ct),
+                .Select(r => new
+                {
+                    r.Id,
+                    r.TargetType,
+                    r.TargetId,
+                    r.Reason,
+                    r.Text,
+                    r.ContentUrl,
+                    r.Declaration,
+                    r.Status,
+                    r.CreatedAt,
+                    r.HandledAt,
+                    r.StatementOfReasons
+                }).ToListAsync(ct),
             notifications = await db.Notifications.AsNoTracking().Where(n => n.UserId == user.Id).OrderBy(n => n.CreatedAt).ToListAsync(ct),
             exportedAt = clock.GetUtcNow()
         };

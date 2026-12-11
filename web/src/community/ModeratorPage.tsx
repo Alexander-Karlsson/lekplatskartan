@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { NavLink } from 'react-router';
 import { AccountLayout, SignedIn } from '../accounts/AccountLayout';
 import { api, ApiError, mutate } from '../accounts/api';
-import { canModeratePhotos } from '../accounts/auth';
+import { canModerate } from '../accounts/auth';
 import { PhotoDialog } from '../photos/PhotoDialog';
 import { previewLink, type AuditAction, type CorrectionKind, type Decision, type Page, type QueueType, type ReportReason, type Status } from './moderationApi';
 import { useDocumentTitle } from './useDocumentTitle';
@@ -51,7 +51,7 @@ export function ModeratorPage({ audit = false }: { audit?: boolean }) {
   const title = t('moderation.title');
   useDocumentTitle(title, audit ? '/moderering/logg' : '/moderering');
   return <AccountLayout title={title}>
-    <SignedIn>{user => canModeratePhotos(user) ? <>
+    <SignedIn>{user => canModerate(user) ? <>
       <ModerationTabs />
       {audit ? <Audit userId={user.id} /> : <Queue userId={user.id} />}
     </> : <p>{t('moderation.noAccess')}</p>}</SignedIn>

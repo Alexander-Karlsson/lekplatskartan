@@ -29,7 +29,12 @@ internal sealed class CommunityContributions(AppDbContext db, Aggregation aggreg
             .OrderBy(p => p.Location.Distance(point)).ThenBy(p => p.Id).Take(20)
             .Select(p => new
             {
-                p.Id, p.Slug, p.Name, p.Status, p.CreatedBy, p.MunicipalityCode,
+                p.Id,
+                p.Slug,
+                p.Name,
+                p.Status,
+                p.CreatedBy,
+                p.MunicipalityCode,
                 Municipality = PlaceCatalog.MunicipalityRoutes(db).Where(m => m.Code == p.MunicipalityCode)
                     .Select(m => m.Slug).FirstOrDefault(),
                 Distance = p.Location.Distance(point)
@@ -79,18 +84,35 @@ internal sealed class CommunityContributions(AppDbContext db, Aggregation aggreg
         var id = Guid.NewGuid();
         var place = new Place
         {
-            Id = id, Slug = "plats-" + id.ToString("N"), Name = name, Kind = kind, Location = point,
-            Source = PlaceSource.User, SourceLicense = "user-contrib", SourceAttribution = "Lekplatskartans användare",
-            MunicipalityCode = municipality ?? "", CreatedBy = user, CreatedAt = timestamp, UpdatedAt = timestamp,
+            Id = id,
+            Slug = "plats-" + id.ToString("N"),
+            Name = name,
+            Kind = kind,
+            Location = point,
+            Source = PlaceSource.User,
+            SourceLicense = "user-contrib",
+            SourceAttribution = "Lekplatskartans användare",
+            MunicipalityCode = municipality ?? "",
+            CreatedBy = user,
+            CreatedAt = timestamp,
+            UpdatedAt = timestamp,
             Status = level > 0 ? PlaceStatus.Active : PlaceStatus.Pending
         };
         db.Places.Add(place);
         db.PlaceSubmissions.Add(new PlaceSubmission
         {
-            PlaceId = id, UserId = user, Status = level > 0 ? "post_moderation" : "pending", CreatedAt = timestamp,
+            PlaceId = id,
+            UserId = user,
+            Status = level > 0 ? "post_moderation" : "pending",
+            CreatedAt = timestamp,
             Payload = JsonSerializer.Serialize(new
             {
-                name, kind = input.Kind, input.Lat, input.Lon, description = input.Description?.Trim(), tags = input.Tags
+                name,
+                kind = input.Kind,
+                input.Lat,
+                input.Lon,
+                description = input.Description?.Trim(),
+                tags = input.Tags
             }, Json)
         });
         if (level > 0)
@@ -133,8 +155,14 @@ internal sealed class CommunityContributions(AppDbContext db, Aggregation aggreg
         var now = clock.GetUtcNow();
         var suggestion = new EditSuggestion
         {
-            Id = Guid.NewGuid(), PlaceId = id, UserId = user, Kind = input.Kind!, Payload = payload,
-            MatchKey = matchKey, Comment = input.Comment?.Trim(), CreatedAt = now
+            Id = Guid.NewGuid(),
+            PlaceId = id,
+            UserId = user,
+            Kind = input.Kind!,
+            Payload = payload,
+            MatchKey = matchKey,
+            Comment = input.Comment?.Trim(),
+            CreatedAt = now
         };
         db.EditSuggestions.Add(suggestion);
 
@@ -215,7 +243,13 @@ internal sealed class CommunityContributions(AppDbContext db, Aggregation aggreg
             }
             db.TagVotes.Add(new TagVote
             {
-                Id = Guid.NewGuid(), PlaceId = id, UserId = user, TagKey = key, Value = value, CreatedAt = now, UpdatedAt = now
+                Id = Guid.NewGuid(),
+                PlaceId = id,
+                UserId = user,
+                TagKey = key,
+                Value = value,
+                CreatedAt = now,
+                UpdatedAt = now
             });
         }
     }
@@ -270,8 +304,14 @@ internal sealed class CommunityContributions(AppDbContext db, Aggregation aggreg
         string reason, DateTimeOffset now, object? details = null) =>
         db.ModerationActions.Add(new ModerationAction
         {
-            Id = Guid.NewGuid(), ActorId = actor, Action = action, TargetType = type, TargetId = target,
-            Reason = reason, CreatedAt = now, Details = details is null ? "{}" : JsonSerializer.Serialize(details, Json)
+            Id = Guid.NewGuid(),
+            ActorId = actor,
+            Action = action,
+            TargetType = type,
+            TargetId = target,
+            Reason = reason,
+            CreatedAt = now,
+            Details = details is null ? "{}" : JsonSerializer.Serialize(details, Json)
         });
 
     internal static IResult Problem(int status, string message) => Results.Problem(statusCode: status, title: message);

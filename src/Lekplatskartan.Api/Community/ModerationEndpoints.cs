@@ -123,7 +123,14 @@ internal static class ModerationEndpoints
         {
             items = pageRows.Select(row => new
             {
-                row.Type, row.Id, row.Status, row.Title, row.Preview, row.PlaceId, row.CreatedAt, row.ReportCount,
+                row.Type,
+                row.Id,
+                row.Status,
+                row.Title,
+                row.Preview,
+                row.PlaceId,
+                row.CreatedAt,
+                row.ReportCount,
                 previewUrl = row.PhotoPreview ? $"/api/moderation/photos/{row.Id}/preview" : null,
                 suggestion = suggestions.TryGetValue(row.Id, out var s)
                     ? new { s.Kind, payload = JsonSerializer.Deserialize<JsonElement>(s.Payload), s.Comment } : null,
@@ -143,7 +150,13 @@ internal static class ModerationEndpoints
         {
             items = rows.Take(50).Select(a => new
             {
-                a.Id, a.ActorId, a.Action, a.TargetType, a.TargetId, a.Reason, a.CreatedAt,
+                a.Id,
+                a.ActorId,
+                a.Action,
+                a.TargetType,
+                a.TargetId,
+                a.Reason,
+                a.CreatedAt,
                 details = JsonSerializer.Deserialize<JsonElement>(a.Details)
             }),
             hasMore = rows.Count > 50
@@ -171,7 +184,13 @@ internal static class ModerationEndpoints
         var submissions = await db.PlaceSubmissions.AsNoTracking().Where(s => s.UserId == user)
             .OrderByDescending(s => s.CreatedAt).Select(s => new
             {
-                s.PlaceId, s.Place.Name, s.Place.Slug, s.Place.MunicipalityCode, s.Status, s.Reason, s.CreatedAt,
+                s.PlaceId,
+                s.Place.Name,
+                s.Place.Slug,
+                s.Place.MunicipalityCode,
+                s.Status,
+                s.Reason,
+                s.CreatedAt,
                 PlaceStatus = s.Place.Status,
                 Municipality = PlaceCatalog.MunicipalityRoutes(db).Where(m => m.Code == s.Place.MunicipalityCode)
                     .Select(m => m.Slug).FirstOrDefault()
@@ -182,7 +201,11 @@ internal static class ModerationEndpoints
         {
             places = submissions.Select(p => new
             {
-                id = p.PlaceId, p.Name, p.Status, p.Reason, p.CreatedAt,
+                id = p.PlaceId,
+                p.Name,
+                p.Status,
+                p.Reason,
+                p.CreatedAt,
                 url = p.PlaceStatus == PlaceStatus.Active
                     ? PlaceCatalog.PlacePath(PlaceCatalog.MunicipalitySlug(p.Municipality, p.MunicipalityCode), p.Slug) : null
             }),

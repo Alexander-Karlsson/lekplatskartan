@@ -125,17 +125,21 @@
 .notification-body { white-space: pre-line; }
 
 .notification-badge {
-  position: absolute;
-  inset-block-start: -4px;
-  inset-inline-end: -4px;
   min-width: 20px;
   padding-inline: 4px;
   border-radius: var(--radius-pill);
   background: var(--color-accent-button);
   color: var(--color-on-accent);
   font-size: var(--text-xs);
+  text-align: center;
 }
 
 .account-menu summary:has(.notification-badge) { position: relative; }
+.account-menu summary .notification-badge {
+  position: absolute;
+  inset-block-start: -4px;
+  inset-inline-end: -4px;
+}
+.account-menu-links .notification-badge { margin-inline-start: auto; }
 .moderation-author-menu summary { display: grid; place-items: center; cursor: pointer; border-radius: var(--radius-pill); }
 .moderation-author-menu[open] { width: 100%; }

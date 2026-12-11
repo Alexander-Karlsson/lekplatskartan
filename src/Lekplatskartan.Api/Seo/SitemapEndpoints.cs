@@ -104,11 +104,11 @@ internal static class SitemapEndpoints
                     p.Place.Slug,
                     p.Place.MunicipalityCode,
                     p.Place.UpdatedAt,
-                    Municipality = p.Municipality!.Slug,
+                    p.MunicipalitySlug,
                     Activity = p.Aggregate == null ? null : p.Aggregate.LastActivityAt
                 }).ToListAsync(ct);
             entries.AddRange(places.Select(p => Entry(urls.Absolute(PlaceCatalog.PlacePath(
-                PlaceCatalog.MunicipalitySlug(p.Municipality, p.MunicipalityCode), p.Slug)),
+                PlaceCatalog.MunicipalitySlug(p.MunicipalitySlug, p.MunicipalityCode), p.Slug)),
                 p.Activity > p.UpdatedAt ? p.Activity : p.UpdatedAt)));
         }
         await tx.CommitAsync(ct);

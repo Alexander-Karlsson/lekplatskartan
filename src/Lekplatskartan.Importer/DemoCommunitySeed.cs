@@ -41,17 +41,32 @@ internal static class DemoCommunitySeed
                 .Select(m => m.Code).FirstOrDefaultAsync();
             db.Places.Add(new Place
             {
-                Id = id, Slug = "plats-" + id.ToString("N"), Name = name, Kind = kind, Location = point,
-                MunicipalityCode = municipality ?? "", Status = PlaceStatus.Pending, Source = PlaceSource.User,
-                SourceLicense = "user-contrib", SourceAttribution = "Lekplatskartans användare", CreatedBy = user,
-                CreatedAt = now, UpdatedAt = now
+                Id = id,
+                Slug = "plats-" + id.ToString("N"),
+                Name = name,
+                Kind = kind,
+                Location = point,
+                MunicipalityCode = municipality ?? "",
+                Status = PlaceStatus.Pending,
+                Source = PlaceSource.User,
+                SourceLicense = "user-contrib",
+                SourceAttribution = "Lekplatskartans användare",
+                CreatedBy = user,
+                CreatedAt = now,
+                UpdatedAt = now
             });
             db.PlaceSubmissions.Add(new PlaceSubmission
             {
-                PlaceId = id, UserId = user, CreatedAt = now, Payload = JsonSerializer.Serialize(new
+                PlaceId = id,
+                UserId = user,
+                CreatedAt = now,
+                Payload = JsonSerializer.Serialize(new
                 {
-                    name, kind = JsonNamingPolicy.SnakeCaseLower.ConvertName(kind.ToString()), lat = point.Y,
-                    lon = point.X, description
+                    name,
+                    kind = JsonNamingPolicy.SnakeCaseLower.ConvertName(kind.ToString()),
+                    lat = point.Y,
+                    lon = point.X,
+                    description
                 })
             });
         }
@@ -61,8 +76,13 @@ internal static class DemoCommunitySeed
         {
             db.EditSuggestions.Add(new EditSuggestion
             {
-                Id = suggestion, PlaceId = place.Id, UserId = user, Kind = "other", MatchKey = suggestion.ToString("N"),
-                Payload = """{"text":"Lägg till uppgift om var entrén till lekplatsen finns."}""", CreatedAt = now
+                Id = suggestion,
+                PlaceId = place.Id,
+                UserId = user,
+                Kind = "other",
+                MatchKey = suggestion.ToString("N"),
+                Payload = """{"text":"Lägg till uppgift om var entrén till lekplatsen finns."}""",
+                CreatedAt = now
             });
         }
         var report = Guid.Parse("d0660000-0000-4000-8000-000000000004");
@@ -70,8 +90,13 @@ internal static class DemoCommunitySeed
         {
             db.Reports.Add(new ContentReport
             {
-                Id = report, TargetType = "place", TargetId = place.Id, ReporterId = user, Reason = "felaktig_info",
-                Text = "Kontrollera uppgiften om var ingången ligger.", CreatedAt = now
+                Id = report,
+                TargetType = "place",
+                TargetId = place.Id,
+                ReporterId = user,
+                Reason = "felaktig_info",
+                Text = "Kontrollera uppgiften om var ingången ligger.",
+                CreatedAt = now
             });
         }
 

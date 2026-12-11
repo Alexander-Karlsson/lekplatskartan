@@ -25,7 +25,7 @@ internal static class CommunityModelConfiguration
         {
             table.HasCheckConstraint("ck_reviews_rating", "rating BETWEEN 1 AND 5");
             table.HasCheckConstraint("ck_reviews_child_age_group", "child_age_group IN ('0_2', '2_4', '5_plus', 'mixed')");
-            table.HasCheckConstraint("ck_reviews_status", "status IN ('published', 'hidden')");
+            table.HasCheckConstraint("ck_reviews_status", "status IN ('published', 'hidden', 'temporarily_hidden')");
         });
         review.Property(r => r.Text).HasMaxLength(2000);
         review.HasIndex(r => new { r.PlaceId, r.UserId }).IsUnique();

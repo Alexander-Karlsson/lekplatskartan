@@ -12,6 +12,15 @@ namespace Lekplatskartan.Api.Data.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.DropCheckConstraint(
+                name: "ck_reviews_status",
+                table: "reviews");
+
+            migrationBuilder.AddCheckConstraint(
+                name: "ck_reviews_status",
+                table: "reviews",
+                sql: "status IN ('published', 'hidden', 'temporarily_hidden')");
+
             migrationBuilder.AddColumn<DateTimeOffset>(
                 name: "banned_until",
                 table: "users",
@@ -360,6 +369,15 @@ namespace Lekplatskartan.Api.Data.Migrations
                     status = CASE WHEN status = 'temporarily_hidden' THEN 'hidden' ELSE status END
                 """);
             migrationBuilder.Sql("UPDATE reviews SET status = 'hidden' WHERE status = 'temporarily_hidden'");
+
+            migrationBuilder.DropCheckConstraint(
+                name: "ck_reviews_status",
+                table: "reviews");
+
+            migrationBuilder.AddCheckConstraint(
+                name: "ck_reviews_status",
+                table: "reviews",
+                sql: "status IN ('published', 'hidden')");
 
             migrationBuilder.DropColumn(
                 name: "imported_location",

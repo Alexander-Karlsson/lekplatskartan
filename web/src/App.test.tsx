@@ -34,6 +34,8 @@ it('renders a Swedish app bar, empty places panel and visible map attribution', 
   expect(within(header).getByRole('heading', { name: 'Lekplatskartan' })).toBeVisible();
   expect(within(header).getByRole('searchbox', { name: 'Sök lekplats eller ort – kommer snart' })).toBeDisabled();
   expect(await screen.findByText('Inga lekplatser i kartvyn')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Lägg till plats' })).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Rapportera innehåll' })).toHaveAttribute('href', '/rapportera');
 
   const map = screen.getByRole('region', { name: 'Karta över Trollhättan och Vänersborg' });
   const osmCredit = within(map).getByRole('link', { name: '© OpenStreetMap contributors' });

@@ -57,9 +57,17 @@ internal sealed class ModerationService(AppDbContext db, Aggregation aggregation
         var now = clock.GetUtcNow();
         var report = new ContentReport
         {
-            Id = Guid.NewGuid(), TargetType = type, TargetId = id, TargetOwnerId = target?.Owner, ReporterId = reporter,
-            ReporterEmail = reporter is null && email is { Length: > 0 } ? email : null, ContentUrl = url,
-            Declaration = input.Declaration, Reason = input.Reason!, Text = text, CreatedAt = now
+            Id = Guid.NewGuid(),
+            TargetType = type,
+            TargetId = id,
+            TargetOwnerId = target?.Owner,
+            ReporterId = reporter,
+            ReporterEmail = reporter is null && email is { Length: > 0 } ? email : null,
+            ContentUrl = url,
+            Declaration = input.Declaration,
+            Reason = input.Reason!,
+            Text = text,
+            CreatedAt = now
         };
         if (id == Guid.Empty) report.TargetId = report.Id;
         var related = db.Reports.Where(r => r.TargetType == type && r.TargetId == report.TargetId);
@@ -138,8 +146,13 @@ internal sealed class ModerationService(AppDbContext db, Aggregation aggregation
             }
         }
 
-        Audit(db, actor, action!, type, id, reason, now, new { statementOfReasons = statement, previousStatus = status,
-            reportCount = related.Count, input.DurationDays });
+        Audit(db, actor, action!, type, id, reason, now, new
+        {
+            statementOfReasons = statement,
+            previousStatus = status,
+            reportCount = related.Count,
+            input.DurationDays
+        });
         var ownerEmail = action is "hide" or "reject" or "ban"
             ? await messages.Notify(target.Owner, subject, statement, now, ct) : null;
 

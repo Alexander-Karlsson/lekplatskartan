@@ -18,7 +18,12 @@ internal sealed class ModerationMessages(AppDbContext db, IEmailSender<AppUser> 
 
         var notification = new Notification
         {
-            Id = Guid.NewGuid(), UserId = userId, Kind = "moderation", Title = title, Body = statement, CreatedAt = now
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            Kind = "moderation",
+            Title = title,
+            Body = statement,
+            CreatedAt = now
         };
         db.Notifications.Add(notification);
         return user.EmailConfirmed && user.Email is { } email ? new(email, title, statement) : null;

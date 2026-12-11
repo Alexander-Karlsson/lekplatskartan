@@ -1,8 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { AccountLayout, SignedIn } from '../accounts/AccountLayout';
-import { api, ApiError, mutate } from '../accounts/api';
-import { canModeratePhotos } from '../accounts/auth';
+import { api, mutate } from '../accounts/api';
+import { canModerate } from '../accounts/auth';
+import { DecisionDialog, ModerationTabs } from '../community/ModeratorPage';
+import { previewLink } from '../community/moderationApi';
 import { useDocumentTitle } from '../community/useDocumentTitle';
 import { PhotoDialog } from './PhotoDialog';
 
@@ -10,7 +12,7 @@ interface ReviewPhoto {
   id: string;
   placeName: string;
   faceDetected: boolean | null;
-  previewUrl: string;
+  previewUrl: string | null;
   flags: { blurred?: boolean };
   reports: { reason: string; text: string | null }[];
 }
@@ -18,7 +20,10 @@ interface ReviewPhoto {
 export function ModeratorPhotos() {
   useDocumentTitle('Fotogranskning', '/moderering/foton');
   return <AccountLayout title="Fotogranskning">
-    <SignedIn>{user => canModeratePhotos(user) ? <Queue key={user.id} userId={user.id} /> :
+    <SignedIn>{user => canModerate(user) ? <>
+      <ModerationTabs />
+      <Queue key={user.id} userId={user.id} />
+    </> :
       <p>Du har inte behörighet att granska foton.</p>}</SignedIn>
   </AccountLayout>;
 }
@@ -47,32 +52,26 @@ function Queue({ userId }: { userId: string }) {
   </div>;
 }
 
+const photoDecisions = {
+  approve: { label: 'Godkänn', message: 'Fotot godkändes.' },
+  reject: { label: 'Avvisa', message: 'Fotot avvisades.' },
+  blur: { label: 'Gör ansikten oskarpa', message: 'Ansiktena har gjorts oskarpa.' },
+} as const;
+type PhotoDecision = keyof typeof photoDecisions;
+
 function ReviewRow({ photo, onDecision }: { photo: ReviewPhoto; onDecision: (notice: string) => void }) {
-  const [rejectOpen, setRejectOpen] = useState(false);
+  const [action, setAction] = useState<PhotoDecision>();
   const [previewOpen, setPreviewOpen] = useState(false);
   const client = useQueryClient();
-  const decision = useMutation({
-    mutationFn: ({ action, reason }: { action: 'approve' | 'reject' | 'blur'; reason?: string }) =>
-      mutate(`/api/moderation/photos/${photo.id}/${action}`, 'POST', reason === undefined ? undefined : { reason }),
-    onSuccess: async (_, { action }) => {
-      onDecision({ approve: 'Fotot godkändes.', reject: 'Fotot avvisades.', blur: 'Ansiktena har gjorts oskarpa.' }[action]);
-      setRejectOpen(false);
-      await Promise.all([
-        client.invalidateQueries({ queryKey: ['photo-moderation'] }),
-        client.invalidateQueries({ queryKey: ['photos'] }),
-      ]);
-    },
-  });
-  const image = photo.flags.blurred ? `${photo.previewUrl}?blurred=true` : photo.previewUrl;
-  const error = decision.isError && <p role="alert">{decision.error instanceof ApiError && decision.error.status === 409
-    ? 'Åtgärden kunde inte utföras för det här fotot.' : 'Åtgärden misslyckades. Försök igen.'}</p>;
+  const preview = photo.previewUrl ? previewLink(photo.id) : undefined;
+  const image = preview && photo.flags.blurred ? `${preview}?blurred=true` : preview;
 
   return <li className="photo-review">
     <h2>{photo.placeName}</h2>
-    <button className="photo-moderation-preview" type="button" aria-label={`Förstora foto från ${photo.placeName}`}
+    {image && <button className="photo-moderation-preview" type="button" aria-label={`Förstora foto från ${photo.placeName}`}
       onClick={() => setPreviewOpen(true)}>
       <img className="photo-image" src={image} alt="" loading="lazy" />
-    </button>
+    </button>}
     <p>{photo.faceDetected === null ? 'Ansiktskontrollen kunde inte slutföras.' :
       photo.faceDetected ? 'Ansikte upptäckt' : 'Inget ansikte upptäckt'}
     {photo.flags.blurred && ' · Ansikten gjorda oskarpa'}</p>
@@ -81,24 +80,25 @@ function ReviewRow({ photo, onDecision }: { photo: ReviewPhoto; onDecision: (not
       {report.text && ` · ${report.text}`}
     </p>)}
     <div className="photo-actions">
-      <button className="button photo-primary" disabled={decision.isPending} onClick={() => decision.mutate({ action: 'approve' })}>Godkänn</button>
-      <button className="button button-quiet" disabled={decision.isPending} onClick={() => { decision.reset(); setRejectOpen(true); }}>Avvisa</button>
-      <button className="button button-quiet" disabled={decision.isPending || Boolean(photo.flags.blurred)}
-        onClick={() => decision.mutate({ action: 'blur' })}>Gör ansikten oskarpa</button>
+      {(Object.keys(photoDecisions) as PhotoDecision[]).map(value =>
+        <button key={value} type="button" className={value === 'approve' ? 'button photo-primary' : 'button button-quiet'}
+          disabled={value === 'blur' && Boolean(photo.flags.blurred)} onClick={() => setAction(value)}>
+          {photoDecisions[value].label}
+        </button>)}
     </div>
-    {!rejectOpen && error}
-    {previewOpen && <PhotoDialog title={photo.placeName} onClose={() => setPreviewOpen(false)}>
+    {previewOpen && image && <PhotoDialog title={photo.placeName} onClose={() => setPreviewOpen(false)}>
       <img className="photo-image photo-full" src={image} alt={`Foto från ${photo.placeName}`} />
     </PhotoDialog>}
-    {rejectOpen && <PhotoDialog title="Avvisa foto" onClose={() => { if (!decision.isPending) setRejectOpen(false); }}>
-      <form className="photo-form" onSubmit={event => {
-        event.preventDefault();
-        decision.mutate({ action: 'reject', reason: String(new FormData(event.currentTarget).get('reason')) });
-      }}>
-        <label>Motivering till uppladdaren <textarea name="reason" maxLength={1000} rows={3} /></label>
-        {error}
-        <button className="button photo-danger" disabled={decision.isPending}>Avvisa foto</button>
-      </form>
-    </PhotoDialog>}
+    {action && <DecisionDialog action={action} onClose={() => setAction(undefined)}
+      save={({ reason, statementOfReasons }) =>
+        mutate(`/api/moderation/photos/${encodeURIComponent(photo.id)}/${action}`, 'POST', { reason, statementOfReasons })}
+      onSaved={() => {
+        onDecision(photoDecisions[action].message);
+        setAction(undefined);
+        void client.invalidateQueries({ queryKey: ['photo-moderation'] });
+        void client.invalidateQueries({ queryKey: ['photos'] });
+        void client.invalidateQueries({ queryKey: ['moderation-queue'] });
+        void client.invalidateQueries({ queryKey: ['moderation-actions'] });
+      }} />}
   </li>;
 }

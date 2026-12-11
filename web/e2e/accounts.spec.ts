@@ -292,7 +292,8 @@ test('holds a new user’s photo privately until a moderator approves it', async
     const adminPage = await admin.newPage();
     await registerPhotoUser(adminPage, adminEmail, 'Fotogranskare');
     await adminPage.getByLabel('Kontomeny för Fotogranskare').click();
-    await adminPage.getByRole('link', { name: 'Fotogranskning' }).click();
+    await adminPage.getByRole('link', { name: 'Moderering' }).click();
+    await adminPage.getByRole('link', { name: 'Foton', exact: true }).click();
     const item = adminPage.getByRole('listitem').filter({ has: adminPage.getByRole('heading', { name: 'Plaskdammen' }) });
     await expect(item.getByText('Inget ansikte upptäckt')).toBeVisible();
     const preview = await admin.request.get(`/api/moderation/photos/${id}/preview`);

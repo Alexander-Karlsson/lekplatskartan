@@ -544,7 +544,7 @@ namespace Lekplatskartan.Api.Data.Migrations
 
                             t.HasCheckConstraint("ck_reviews_rating", "rating BETWEEN 1 AND 5");
 
-                            t.HasCheckConstraint("ck_reviews_status", "status IN ('published', 'hidden')");
+                            t.HasCheckConstraint("ck_reviews_status", "status IN ('published', 'hidden', 'temporarily_hidden')");
                         });
                 });
 

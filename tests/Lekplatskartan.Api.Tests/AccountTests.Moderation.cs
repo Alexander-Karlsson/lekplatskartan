@@ -76,7 +76,13 @@ public sealed partial class AccountTests
         Assert.Single((await Json(conflict)).GetProperty("duplicates").EnumerateArray());
         var created = await PostCommunity(user, "/api/places", new
         {
-            body.name, body.kind, body.lat, body.lon, body.description, confirmNotDuplicate = true, tags = new { swings = "yes" }
+            body.name,
+            body.kind,
+            body.lat,
+            body.lon,
+            body.description,
+            confirmNotDuplicate = true,
+            tags = new { swings = "yes" }
         });
         Assert.Equal("pending", created.GetProperty("status").GetString());
         var id = created.GetProperty("id").GetGuid();
@@ -216,8 +222,14 @@ public sealed partial class AccountTests
             new { targetType = "review", targetId = id, reason = "olagligt", declaration = true }))
             Assert.Equal(HttpStatusCode.BadRequest, noText.StatusCode);
         using (var validNotice = await Mutate(anonymous, HttpMethod.Post, "/api/reports",
-            new { reason = "olagligt", text = "Kontrollera denna länk", declaration = true, email = "notice@example.test",
-                contentUrl = "https://example.test/notice" }))
+            new
+            {
+                reason = "olagligt",
+                text = "Kontrollera denna länk",
+                declaration = true,
+                email = "notice@example.test",
+                contentUrl = "https://example.test/notice"
+            }))
             Assert.Equal(HttpStatusCode.NoContent, validNotice.StatusCode);
         var mail = Mail(app);
         Assert.Contains(mail.ModerationMail, m => m.Email == "notice@example.test");
@@ -339,14 +351,27 @@ public sealed partial class AccountTests
         var sourceRef = $"osm:way/{id:N}";
         db.Places.Add(new Place
         {
-            Id = id, Slug = "import-" + id.ToString("N"), Name = "Importplats", Location = new Point(lon, lat) { SRID = 4326 },
-            MunicipalityCode = "1488", Source = PlaceSource.Osm, SourceRef = sourceRef,
-            SourceLicense = "ODbL", SourceAttribution = "OpenStreetMap"
+            Id = id,
+            Slug = "import-" + id.ToString("N"),
+            Name = "Importplats",
+            Location = new Point(lon, lat) { SRID = 4326 },
+            MunicipalityCode = "1488",
+            Source = PlaceSource.Osm,
+            SourceRef = sourceRef,
+            SourceLicense = "ODbL",
+            SourceAttribution = "OpenStreetMap"
         });
         db.PlaceSourceFacts.Add(new PlaceSourceFact
         {
-            Id = Guid.NewGuid(), PlaceId = id, Key = "name", Value = "Importplats", Source = "osm", SourceRef = sourceRef,
-            License = "ODbL", Attribution = "OpenStreetMap", ImportedAt = DateTimeOffset.UtcNow
+            Id = Guid.NewGuid(),
+            PlaceId = id,
+            Key = "name",
+            Value = "Importplats",
+            Source = "osm",
+            SourceRef = sourceRef,
+            License = "ODbL",
+            Attribution = "OpenStreetMap",
+            ImportedAt = DateTimeOffset.UtcNow
         });
         await db.SaveChangesAsync(Ct);
         return id;
@@ -360,8 +385,15 @@ public sealed partial class AccountTests
         await db.Users.Where(u => u.Id == id).ExecuteUpdateAsync(set => set.SetProperty(u => u.CreatedAt, now.AddDays(-8)), Ct);
         db.Photos.AddRange(Enumerable.Range(0, 3).Select(_ => new Photo
         {
-            Id = Guid.NewGuid(), PlaceId = place, UserId = id, StorageKey = Guid.NewGuid(), UploadKey = Guid.NewGuid(),
-            Status = "approved", ProcessedAt = now, CreatedAt = now, ModeratedAt = now
+            Id = Guid.NewGuid(),
+            PlaceId = place,
+            UserId = id,
+            StorageKey = Guid.NewGuid(),
+            UploadKey = Guid.NewGuid(),
+            Status = "approved",
+            ProcessedAt = now,
+            CreatedAt = now,
+            ModeratedAt = now
         }));
         await db.SaveChangesAsync(Ct);
     }

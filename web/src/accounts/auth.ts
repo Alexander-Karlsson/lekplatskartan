@@ -13,7 +13,7 @@ export interface Account {
   externalLogins: { provider: string; name: string }[];
 }
 
-export function canModeratePhotos(user: Account) {
+export function canModerate(user: Account) {
   return user.roles.includes('moderator') || user.roles.includes('admin');
 }
 
@@ -57,6 +57,9 @@ export function useAuth() {
       queryClient.removeQueries({ queryKey: ['photos'] });
       queryClient.removeQueries({ queryKey: ['my-photos'] });
       queryClient.removeQueries({ queryKey: ['photo-moderation'] });
+      queryClient.removeQueries({ queryKey: ['notifications'] });
+      queryClient.removeQueries({ queryKey: ['moderation-queue'] });
+      queryClient.removeQueries({ queryKey: ['moderation-actions'] });
       queryClient.removeQueries({ queryKey: ['place'], predicate: query => query.queryKey[3] === queryUserId });
     }
   }

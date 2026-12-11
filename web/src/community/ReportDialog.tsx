@@ -28,7 +28,7 @@ export function ReportButton({ targetType, targetId, signedIn }: {
   const [open, setOpen] = useState(false);
   return <>
     <button className="button button-quiet moderation-target" type="button" onClick={() => setOpen(true)}>
-      {t(`moderation.${titles[targetType]}`)}
+      {t(targetType === 'place' ? 'moderation.report' : `moderation.${titles[targetType]}`)}
     </button>
     {open && <ReportDialog targetType={targetType} targetId={targetId} signedIn={signedIn} onClose={() => setOpen(false)} />}
   </>;
