@@ -1,3 +1,4 @@
+using Lekplatskartan.Api.Accounts;
 using Lekplatskartan.Api.Data;
 using Lekplatskartan.Api.Endpoints;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
@@ -12,6 +13,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(connectionString, postgres => postgres.UseNetTopologySuite()));
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("postgres", tags: ["ready"]);
 builder.Services.AddOpenApi();
+builder.AddAccounts();
 
 if (builder.Environment.IsDevelopment() && migrateOnStartup is null)
 {
@@ -25,6 +27,10 @@ if (migrateOnStartup is true)
     await using var scope = app.Services.CreateAsyncScope();
     await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
 }
+
+app.UseAccountSecurity();
+app.UseExceptionHandler();
+app.UseStatusCodePages();
 
 if (app.Environment.IsDevelopment())
 {
@@ -44,13 +50,24 @@ app.MapGet("/api/info", () => TypedResults.Ok(new
 }));
 
 app.MapPlaceEndpoints();
+app.MapAuthEndpoints();
+app.MapExternalAuthEndpoints();
+app.MapAccountEndpoints();
+app.MapRoleEndpoints();
 
+app.MapFallback("/api/{**path}", () => Results.Problem(statusCode: 404));
 if (app.Environment.WebRootFileProvider.GetFileInfo("index.html").Exists)
 {
     app.UseDefaultFiles();
     app.UseStaticFiles();
     app.MapFallbackToFile("index.html");
 }
+
+app.UseRouting();
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseApiAntiforgery();
 
 await app.RunAsync();
 

@@ -1,0 +1,157 @@
+using System.Text.Json;
+using Lekplatskartan.Api.Data;
+using Lekplatskartan.Domain;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace Lekplatskartan.Api.Accounts;
+
+internal static class AccountEndpoints
+{
+    private sealed record DisplayNameInput(string? DisplayName);
+    private sealed record DeleteInput(string? Password, string? Confirmation);
+
+    public static void MapAccountEndpoints(this WebApplication app)
+    {
+        var me = app.MapGroup("/api/me").RequireAuthorization();
+        me.MapGet("", GetProfile);
+        me.MapPut("", UpdateProfile);
+        me.MapGet("/export", Export);
+        me.MapDelete("", DeleteAccount).RequireRateLimiting(AccountServices.AuthLimit);
+        me.MapGet("/favorites", Favorites);
+        me.MapPut("/favorites/{placeId:guid}", AddFavorite);
+        me.MapDelete("/favorites/{placeId:guid}", RemoveFavorite);
+    }
+
+    private static async Task<IResult> GetProfile(HttpContext ctx, UserManager<AppUser> users) =>
+        await users.GetUserAsync(ctx.User) is { } user ? Results.Ok(await Profile(user, users)) : Results.Unauthorized();
+
+    private static async Task<IResult> UpdateProfile(DisplayNameInput input, HttpContext ctx, UserManager<AppUser> users)
+    {
+        if (!AuthEndpoints.ValidDisplayName(input.DisplayName))
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["displayName"] = ["Enter a display name of 1 to 80 characters."] });
+        }
+        if (await users.GetUserAsync(ctx.User) is not { } user)
+        {
+            return Results.Unauthorized();
+        }
+        user.DisplayName = input.DisplayName!.Trim();
+        var result = await users.UpdateAsync(user);
+        return result.Succeeded ? Results.Ok(await Profile(user, users)) : AuthEndpoints.IdentityError(result);
+    }
+
+    private static async Task<IResult> Export(HttpContext ctx, AppDbContext db, UserManager<AppUser> users,
+        TimeProvider clock, CancellationToken ct)
+    {
+        if (await users.GetUserAsync(ctx.User) is not { } user)
+        {
+            return Results.Unauthorized();
+        }
+        var data = new
+        {
+            profile = await Profile(user, users),
+            user.AcceptedTermsAt,
+            user.ConfirmedAdultAt,
+            externalLogins = (await users.GetLoginsAsync(user)).Select(login => new { provider = login.LoginProvider, login.ProviderKey }),
+            favorites = await db.Favorites.AsNoTracking().Where(f => f.UserId == user.Id).OrderBy(f => f.CreatedAt)
+                .Select(f => new { f.PlaceId, f.Place.Name, f.CreatedAt }).ToListAsync(ct),
+            exportedAt = clock.GetUtcNow()
+        };
+        return Results.File(JsonSerializer.SerializeToUtf8Bytes(data, JsonSerializerOptions.Web),
+            "application/json", "lekplatskartan-mina-data.json");
+    }
+
+    private static async Task<IResult> DeleteAccount([FromBody] DeleteInput input, HttpContext ctx,
+        UserManager<AppUser> users, SignInManager<AppUser> signIn)
+    {
+        if (await users.GetUserAsync(ctx.User) is not { } user)
+        {
+            return Results.Unauthorized();
+        }
+        var verified = await users.HasPasswordAsync(user)
+            ? input.Password is { Length: > 0 and <= 256 } && await users.CheckPasswordAsync(user, input.Password)
+            : input.Confirmation == "RADERA";
+        if (!verified)
+        {
+            return Results.Problem(statusCode: 400, title: "Invalid account deletion confirmation");
+        }
+        var result = await users.DeleteAsync(user);
+        if (!result.Succeeded)
+        {
+            return AuthEndpoints.IdentityError(result);
+        }
+        await signIn.SignOutAsync();
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> Favorites(HttpContext ctx, UserManager<AppUser> users, AppDbContext db, CancellationToken ct)
+    {
+        var userId = UserId(ctx, users);
+        var favorites = await db.Favorites.AsNoTracking().Where(f => f.UserId == userId && f.Place.Status == PlaceStatus.Active)
+            .OrderByDescending(f => f.CreatedAt).ThenBy(f => f.PlaceId)
+            .Select(f => new
+            {
+                f.Place.Id,
+                f.Place.Slug,
+                f.Place.Name,
+                f.Place.Kind,
+                f.Place.MunicipalityCode,
+                municipality = db.Municipalities.Where(m => m.Code == f.Place.MunicipalityCode).Select(m => m.Name).FirstOrDefault(),
+                f.Place.Location,
+                f.CreatedAt
+            }).ToListAsync(ct);
+        return Results.Ok(favorites.Select(f => new
+        {
+            f.Id,
+            f.Slug,
+            f.Name,
+            kind = JsonNamingPolicy.SnakeCaseLower.ConvertName(f.Kind.ToString()),
+            f.MunicipalityCode,
+            f.municipality,
+            lat = f.Location.Y,
+            lon = f.Location.X,
+            f.CreatedAt
+        }));
+    }
+
+    private static async Task<IResult> AddFavorite(Guid placeId, HttpContext ctx, UserManager<AppUser> users,
+        AppDbContext db, TimeProvider clock, CancellationToken ct)
+    {
+        var userId = UserId(ctx, users);
+        // Select the active place and upsert in one statement, including simultaneous retries.
+        var inserted = await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO favorites (user_id, place_id, created_at)
+            SELECT {userId}, id, {clock.GetUtcNow()} FROM places WHERE id = {placeId} AND status = 'active'
+            ON CONFLICT (user_id, place_id) DO NOTHING
+            """, ct);
+        if (inserted > 0 || await db.Places.AnyAsync(p => p.Id == placeId && p.Status == PlaceStatus.Active, ct))
+        {
+            return Results.NoContent();
+        }
+        return Results.Problem(statusCode: 404, title: "Place not found");
+    }
+
+    private static async Task<IResult> RemoveFavorite(Guid placeId, HttpContext ctx, UserManager<AppUser> users,
+        AppDbContext db, CancellationToken ct)
+    {
+        var userId = UserId(ctx, users);
+        await db.Favorites.Where(f => f.UserId == userId && f.PlaceId == placeId).ExecuteDeleteAsync(ct);
+        return Results.NoContent();
+    }
+
+    private static Guid UserId(HttpContext ctx, UserManager<AppUser> users) => Guid.Parse(users.GetUserId(ctx.User)!);
+
+    internal static async Task<object> Profile(AppUser user, UserManager<AppUser> users) => new
+    {
+        user.Id,
+        user.Email,
+        user.DisplayName,
+        roles = (await users.GetRolesAsync(user)).Order(StringComparer.Ordinal),
+        user.CreatedAt,
+        user.EmailConfirmed,
+        hasPassword = user.PasswordHash is not null,
+        externalLogins = (await users.GetLoginsAsync(user)).Select(login => new { provider = login.LoginProvider, name = login.ProviderDisplayName })
+    };
+}

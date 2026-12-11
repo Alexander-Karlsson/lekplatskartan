@@ -39,3 +39,63 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgis/postgis:17-3.5
+        env:
+          POSTGRES_DB: lekplatskartan_e2e
+          POSTGRES_USER: lekplatskartan
+          POSTGRES_PASSWORD: lekplatskartan-e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U lekplatskartan -d lekplatskartan_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      ConnectionStrings__Default: Host=localhost;Port=5432;Database=lekplatskartan_e2e;Username=lekplatskartan;Password=lekplatskartan-e2e
+      ASPNETCORE_ENVIRONMENT: E2E
+      Auth__AllowHttp: "true"
+      Auth__RequireConfirmedEmail: "true"
+      RateLimits__AuthPerMinute: "100"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: dotnet build -c Release
+      - run: dotnet run -c Release --no-build --project src/Lekplatskartan.Importer -- osm --file tests/fixtures/pilot-sample.osm
+      - working-directory: web
+        run: |
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium
+      - name: Start APIs and run Playwright
+        env:
+          Email__PickupDirectory: ${{ runner.temp }}/lekplatskartan-e2e-mail
+        run: |
+          mkdir -p "$Email__PickupDirectory"
+          dotnet src/Lekplatskartan.Api/bin/Release/net10.0/Lekplatskartan.Api.dll --urls http://localhost:5080 --webroot "$PWD/web/dist" &
+          api_pid=$!
+          dotnet tests/Lekplatskartan.E2E.Host/bin/Release/net10.0/Lekplatskartan.E2E.Host.dll "$PWD/web/dist" &
+          google_api_pid=$!
+          trap 'kill "$api_pid" "$google_api_pid" 2>/dev/null || true' EXIT
+          curl --retry 30 --retry-connrefused --retry-delay 1 --fail --silent --show-error http://localhost:5080/health/ready
+          curl --retry 30 --retry-connrefused --retry-delay 1 --fail --silent --show-error http://localhost:5081/health/ready
+          npm --prefix web run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            web/playwright-report/
+            web/test-results/

@@ -1,4 +1,7 @@
+import { accountsSv } from './accountsSv';
+
 export const sv = {
+  account: accountsSv,
   title: 'Lekplatskartan',
   search: 'Sök lekplats eller ort – kommer snart',
   map: 'Karta över Trollhättan och Vänersborg',

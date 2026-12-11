@@ -14,11 +14,14 @@ node_modules/
 dist/
 coverage/
 *.tsbuildinfo
+web/playwright-report/
+web/test-results/
 .env
 .env.*
 !.env.example
 
 # Local files
+App_Data/
 .DS_Store
 
 # Local import data
