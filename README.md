@@ -406,7 +406,7 @@ This adds a few pending places, a correction and an open report to the local dat
 - **Mörkt läge:** temabytet väntar inte längre på en hängande begäran om den ljusa stilen, så kartrutorna visas i mörkt läge på både desktop och mobil.
 - **Felsidor och tomma lägen:** 404 (även för okända platser, med HTTP 404) och 500/felgräns i glasdesign. Tomma lägen finns för sökning, filter, favoriter, moderatorkö och notiser.
 - **Lekplatsrunda (`/runda`):** välj platser från platskortet eller favoriterna, ändra ordning och öppna en gånglänk i Google Maps (`https://www.google.com/maps/dir/?api=1`, högst 9 waypoints, alltså 11 stopp). Det är bara en länk, inget Google-API används.
-- **Tillgänglighet:** filterchipsen har minst 5,77:1 i kontrast för text och kant i båda lägena (uppmätt från tokens). Axe-tester med `@axe-core/playwright` körs i e2e.
+- **Tillgänglighet:** filterchipsen har minst 5,77:1 i kontrast för text och kant i båda lägena (uppmätt från tokens). Axe-tester och Lighthouse CI kommer i nästa steg.
 
 ## SEO
 
