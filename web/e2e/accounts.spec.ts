@@ -253,6 +253,15 @@ test('holds a new user’s photo privately until a moderator approves it', async
   expect(response.status()).toBe(202);
   const { id } = await response.json() as { id: string };
   await expect(gallery.getByText('Väntar på granskning')).toBeVisible();
+  await expect.poll(async () => {
+    const listing = await page.request.get('/api/me/photos');
+    expect(listing.ok()).toBe(true);
+    const photos = await listing.json() as {
+      id: string; status: string; processedAt: string | null; rejectionReason: string | null;
+    }[];
+    const photo = photos.find(photo => photo.id === id);
+    return photo?.processedAt ? { status: photo.status, rejectionReason: photo.rejectionReason } : 'processing';
+  }, { timeout: 15_000 }).toEqual({ status: 'pending', rejectionReason: null });
 
   const visitor = await browser.newContext({ baseURL });
   const admin = await browser.newContext({ baseURL });
