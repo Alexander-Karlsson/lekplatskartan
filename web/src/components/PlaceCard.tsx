@@ -33,8 +33,8 @@ export function PlaceCard({ place, favoriteAction, signedIn = false, authPending
         {!place.municipalitySlug && place.municipalityName && <span>{place.municipalityName}</span>}
       </div>
       {place.tags && <>
-        <PlaceReviews id={place.id} myReview={place.myReview} signedIn={signedIn} authPending={authPending} />
         <PlaceTags place={place} signedIn={signedIn} authPending={authPending} />
+        <PlaceReviews id={place.id} myReview={place.myReview} signedIn={signedIn} authPending={authPending} />
       </>}
       {place.facts.map(group => (
         <section className="fact-group" key={`${group.source}/${group.sourceRef}/${group.license}/${group.attribution}`}>
