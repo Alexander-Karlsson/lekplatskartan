@@ -1,13 +1,36 @@
 import { describe, expect, it } from 'vitest';
 import type { StyleSpecification } from 'maplibre-gl';
-import { openFreeMapStyle, osmAttribution, selectMapStyle } from './mapStyle';
+import { openFreeMapStyles, osmAttribution, selectMapStyle } from './mapStyle';
 
 const osmLink = `<a href="https://www.openstreetmap.org/copyright">${osmAttribution}</a>`;
 
 describe('selectMapStyle', () => {
-  it('uses OpenFreeMap Liberty and credits its sources by default', () => {
+  it('uses the dark OpenFreeMap style with an available cluster font', () => {
+    expect(selectMapStyle({}, 'dark')).toMatchObject({
+      style: openFreeMapStyles.dark, clusterFont: 'Noto Sans Bold',
+    });
+  });
+
+  it('keeps a custom style URL across themes', () => {
+    const env = { VITE_MAP_STYLE_URL: ' https://example.org/style.json ' };
+    expect(selectMapStyle(env).style).toBe('https://example.org/style.json');
+    expect(selectMapStyle(env, 'dark').style).toBe(selectMapStyle(env).style);
+    expect(selectMapStyle(env).clusterFont).toBeUndefined();
+  });
+
+  it('uses dark PMTiles layers and sprites in dark mode', () => {
+    const env = { VITE_PMTILES_URL: '/sweden.pmtiles' };
+    const dark = selectMapStyle(env, 'dark');
+    expect(dark.style).toMatchObject({
+      sprite: 'https://protomaps.github.io/basemaps-assets/sprites/v4/dark',
+      sources: { protomaps: { url: 'pmtiles:///sweden.pmtiles' } },
+    });
+    expect(dark.style).not.toEqual(selectMapStyle(env).style);
+  });
+
+  it('uses OpenFreeMap Positron and credits its sources by default', () => {
     const result = selectMapStyle({});
-    expect(result.style).toBe(openFreeMapStyle);
+    expect(result.style).toBe(openFreeMapStyles.light);
     expect(result.attribution).toEqual([osmLink]);
     const style: StyleSpecification = {
       version: 8,
@@ -29,12 +52,12 @@ describe('selectMapStyle', () => {
   });
 
   it('treats blank settings as unset', () => {
-    expect(selectMapStyle({ VITE_MAP_STYLE_URL: ' ', VITE_PMTILES_URL: ' ' }).style).toBe(openFreeMapStyle);
+    expect(selectMapStyle({ VITE_MAP_STYLE_URL: ' ', VITE_PMTILES_URL: ' ' }).style).toBe(openFreeMapStyles.light);
   });
 
   it('prioritizes PMTiles and returns a Protomaps vector style with hosted assets', () => {
     const result = selectMapStyle({
-      VITE_MAP_STYLE_URL: openFreeMapStyle,
+      VITE_MAP_STYLE_URL: openFreeMapStyles.light,
       VITE_PMTILES_URL: 'https://example.org/sweden.pmtiles',
     });
 

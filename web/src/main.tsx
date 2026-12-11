@@ -8,6 +8,7 @@ import { ProfilePage } from './accounts/ProfilePage';
 import { PrivacyPage, TermsPage } from './accounts/PolicyPages';
 import { App } from './App';
 import './i18n';
+import '@fontsource-variable/inter';
 import './styles.css';
 
 const queryClient = new QueryClient();

@@ -65,6 +65,15 @@ export function usePlaces(bounds: Bounds, filters: Filters) {
   });
 }
 
+export function useMunicipalities() {
+  return useQuery({
+    queryKey: ['municipalities'],
+    queryFn: ({ signal }) => get<{ code: string; name: string }[]>('/api/municipalities', signal),
+    select: entries => new Map(entries.map(({ code, name }) => [code, name])),
+    staleTime: 60 * 60 * 1000,
+  });
+}
+
 export function useNearby(position: Position | null, filters: Filters) {
   const params = filterParams(filters);
   if (position) {

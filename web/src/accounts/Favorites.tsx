@@ -1,3 +1,4 @@
+import { Heart } from 'lucide-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router';
@@ -36,7 +37,7 @@ export function FavoriteAction({ place }: { place: PlaceDetails }) {
   if (isPending) return null;
   if (isError) return <p role="status">{t('account.error')}</p>;
   return user ? <FavoriteToggle key={`${user.id}/${place.id}`} place={place} userId={user.id} />
-    : <Link to={withReturnUrl('/logga-in', location.pathname + location.search)}>{t('account.favoriteLogin')}</Link>;
+    : <Link className="button button-quiet favorite-login" to={withReturnUrl('/logga-in', location.pathname + location.search)}><Heart size={17} aria-hidden="true" />{t('account.favoriteLogin')}</Link>;
 }
 
 function FavoriteToggle({ place, userId }: { place: PlaceDetails; userId: string }) {
@@ -67,9 +68,9 @@ function FavoriteToggle({ place, userId }: { place: PlaceDetails; userId: string
   });
 
   return <div>
-    <button type="button" className="account-favorite-toggle" aria-pressed={saved}
+    <button type="button" className="button button-soft account-favorite-toggle" aria-pressed={saved}
       disabled={favorites.isPending || favorites.isError || toggle.isPending} onClick={() => toggle.mutate(!saved)}>
-      <span aria-hidden="true">{saved ? '♥' : '♡'}</span> {t(saved ? 'account.unfavorite' : 'account.favorite')}
+      <Heart size={17} fill={saved ? 'currentColor' : 'none'} aria-hidden="true" /> {t(saved ? 'account.unfavorite' : 'account.favorite')}
     </button>
     {(toggle.isError || favorites.isError) && <p role="alert">{t('account.favoriteError')}</p>}
   </div>;

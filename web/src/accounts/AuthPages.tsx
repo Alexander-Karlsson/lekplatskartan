@@ -13,13 +13,16 @@ function errorStatus(error: unknown) {
 function GoogleButton({ returnUrl }: { returnUrl: string }) {
   const { t } = useTranslation();
   const providers = useProviders();
-  return providers.data?.google
-    ? <a className="account-button secondary" href={withReturnUrl('/api/auth/external/google', returnUrl)}>{t('account.google')}</a>
-    : <div>
-      <button className="account-button secondary" type="button" disabled aria-describedby={providers.isPending ? undefined : 'google-unavailable'}>{t('account.google')}</button>
-      {providers.isSuccess && <p id="google-unavailable">{t('account.googleUnavailable')}</p>}
-      {providers.isError && <p id="google-unavailable" role="status">{t('account.error')}</p>}
-    </div>;
+  return <div className="google-section">
+    {providers.data?.google
+      ? <a className="account-button secondary" href={withReturnUrl('/api/auth/external/google', returnUrl)}>{t('account.google')}</a>
+      : <>
+        <button className="account-button secondary" type="button" disabled
+          aria-describedby={providers.isPending ? undefined : 'google-unavailable'}>{t('account.google')}</button>
+        {providers.isSuccess && <p id="google-unavailable">{t('account.googleUnavailable')}</p>}
+        {providers.isError && <p id="google-unavailable" role="status">{t('account.error')}</p>}
+      </>}
+  </div>;
 }
 
 export function LoginPage() {

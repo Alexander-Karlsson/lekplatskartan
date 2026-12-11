@@ -103,14 +103,63 @@ test('renders OpenFreeMap tiles under the production SPA CSP', async ({ page }) 
   expect(violations).toEqual([]);
 });
 
+test('switches map themes in place and keeps the place panel usable', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await page.goto('/');
+  const place = page.getByRole('button', { name: /Plaskdammen/ });
+  await expect(place).toBeVisible();
+  const canvas = page.locator('canvas.maplibregl-canvas');
+  await canvas.waitFor();
+  const originalCanvas = await canvas.elementHandle();
+
+  const darkStyle = page.waitForResponse(response => response.ok() &&
+    response.url() === 'https://tiles.openfreemap.org/styles/dark');
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await darkStyle;
+  expect(await canvas.evaluate((current, result) => current === result, originalCanvas)).toBe(true);
+  await expect(page.getByRole('link', { name: '© OpenStreetMap contributors' })).toBeVisible();
+
+  await place.click();
+  await expect(page.getByRole('heading', { name: 'Plaskdammen' })).toBeVisible();
+  await page.getByRole('button', { name: 'Stäng platskort' }).click();
+  const zoomRequest = page.waitForRequest(request => new URL(request.url()).pathname === '/api/places' &&
+    new URL(request.url()).searchParams.has('bbox'));
+  await page.getByRole('button', { name: 'Zooma ut' }).click();
+  await zoomRequest;
+});
+
 test.describe('mobile', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
   test('opens the map and login form at a mobile viewport', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('region', { name: 'Karta över Trollhättan och Vänersborg' })).toBeVisible();
+    const sheet = page.getByTestId('sheet-handle');
+    await expect(sheet).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByRole('button', { name: /Plaskdammen/ })).toBeHidden();
+    await sheet.click();
+    await expect(sheet).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByRole('button', { name: /Plaskdammen/ })).toBeVisible();
-    await page.getByRole('link', { name: 'Logga in' }).click();
+    const frame = page.getByRole('region', { name: 'Lekplatser' });
+    await sheet.press('ArrowUp');
+    await expect(frame).toHaveAttribute('data-snap', 'full');
+    await expect(page.getByRole('link', { name: '© OpenStreetMap contributors' })).toBeVisible();
+    await sheet.press('ArrowDown');
+    await sheet.press('ArrowDown');
+    await expect(frame).toHaveAttribute('data-snap', 'peek');
+
+    await expect.poll(async () => Math.round((await frame.boundingBox())!.height)).toBe(132);
+    const handle = (await sheet.boundingBox())!;
+    const start = { x: handle.x + handle.width / 2, y: handle.y + 20 };
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(start.x, start.y - 270, { steps: 20 });
+    await page.mouse.up();
+    await expect(frame).toHaveAttribute('data-snap', 'half');
+    await page.getByRole('button', { name: /Plaskdammen/ }).click();
+    await expect(page.getByRole('heading', { name: 'Plaskdammen' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Platsuppgifter' })).toHaveAttribute('data-snap', 'half');
+    await page.getByRole('link', { name: 'Logga in', exact: true }).click();
     await expect(page.getByLabel('E-postadress')).toBeVisible();
     await expect(page.getByLabel('Lösenord', { exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

@@ -1,46 +1,84 @@
 import { addProtocol, setWorkerUrl, type GeoJSONSource, type Map as LibreMap } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { Protocol } from 'pmtiles';
-import { useEffect, useRef, useState } from 'react';
-import Map, { AttributionControl, Layer, NavigationControl, Source, type MapRef } from 'react-map-gl/maplibre';
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import Map, { AttributionControl, type MapRef } from 'react-map-gl/maplibre';
 import { useTranslation } from 'react-i18next';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { selectMapStyle } from './mapStyle';
+import { PlaceLayers } from './PlaceLayers';
+import { useMediaQuery } from '../useMediaQuery';
 import type { Bounds, PlaceCollection, Position } from '../places';
 
 interface Viewport { bounds: Bounds; centre: Position }
 interface MapViewProps {
+  ref?: Ref<MapActions>;
   initialBounds: Bounds;
+  mobile: boolean;
   features: PlaceCollection;
   selectedId?: string;
   target: { position: Position; zoom: number } | null;
   onViewport: (viewport: Viewport) => void;
   onSelect: (id: string) => void;
+  onRotate: (bearing: number) => void;
+}
+
+export interface MapActions {
+  zoomIn: () => void;
+  zoomOut: () => void;
+  resetNorth: () => void;
 }
 
 setWorkerUrl(workerUrl);
-const basemap = selectMapStyle(import.meta.env);
+const basemaps = {
+  light: selectMapStyle(import.meta.env, 'light'),
+  dark: selectMapStyle(import.meta.env, 'dark'),
+};
 
-if (basemap.usesPmtiles) {
+if (basemaps.light.usesPmtiles) {
   const protocol = new Protocol();
   addProtocol('pmtiles', protocol.tile);
 }
 
-export function MapView({ initialBounds, features, selectedId, target, onViewport, onSelect }: MapViewProps) {
+export function MapView({ ref, initialBounds, features, selectedId, target, mobile, onViewport, onSelect, onRotate }: MapViewProps) {
   const { t } = useTranslation();
   const map = useRef<MapRef>(null);
   const [pointer, setPointer] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const theme = useMediaQuery('(prefers-color-scheme: dark)') ? 'dark' : 'light';
+  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const basemap = basemaps[theme];
+  const [initialBasemap] = useState(basemap);
+  const appliedStyle = useRef(initialBasemap.style);
   const [west, south, east, north] = initialBounds;
   const initialViewState = {
     bounds: [[west, south], [east, north]] as [Position, Position],
-    fitBoundsOptions: { padding: { top: 28, right: 64, bottom: 48, left: 28 } },
+    fitBoundsOptions: { padding: mobile
+      ? { top: 150, right: 44, bottom: 166, left: 28 }
+      : { top: 124, right: 72, bottom: 52, left: 420 } },
   };
 
+  useImperativeHandle(ref, () => ({
+    zoomIn: () => map.current?.zoomIn(reducedMotion ? { duration: 0 } : undefined),
+    zoomOut: () => map.current?.zoomOut(reducedMotion ? { duration: 0 } : undefined),
+    resetNorth: () => map.current?.resetNorth(reducedMotion ? { duration: 0 } : undefined),
+  }), [reducedMotion]);
+
   useEffect(() => {
-    if (target) {
-      map.current?.flyTo({ center: target.position, zoom: target.zoom });
-    }
-  }, [target]);
+    if (!loaded || !map.current || appliedStyle.current === basemap.style) return;
+    appliedStyle.current = basemap.style;
+    // Source and Layer subscribe to styledata and restore the place overlay after setStyle.
+    map.current.getMap().setStyle(basemap.style, { transformStyle: basemap.transformStyle });
+  }, [basemap, loaded]);
+
+  useEffect(() => {
+    if (!target || !loaded || !map.current) return;
+    const { clientHeight } = map.current.getContainer();
+    const offset: Position = mobile ? [0, -Math.round(clientHeight * 0.16)] : [176, 12];
+    const options = { center: target.position, zoom: target.zoom, offset };
+    if (reducedMotion) map.current.easeTo({ ...options, duration: 0 });
+    else map.current.flyTo(options);
+  }, [target, loaded, mobile, reducedMotion]);
 
   function reportViewport(instance: LibreMap) {
     const bounds = instance.getBounds();
@@ -66,12 +104,16 @@ export function MapView({ initialBounds, features, selectedId, target, onViewpor
         <Map
           ref={map}
           initialViewState={initialViewState}
-          mapStyle={basemap.style}
-          transformStyle={basemap.transformStyle}
+          mapStyle={initialBasemap.style}
+          transformStyle={initialBasemap.transformStyle}
           attributionControl={false}
           locale={t('mapControls', { returnObjects: true })}
           interactiveLayerIds={['place-clusters', 'place-pins']}
-          onLoad={({ target: instance }) => reportViewport(instance)}
+          onLoad={({ target: instance }) => {
+            reportViewport(instance);
+            setLoaded(true);
+          }}
+          onRotate={({ viewState }) => onRotate(viewState.bearing)}
           onMoveEnd={({ target: instance }) => reportViewport(instance)}
           onMouseMove={({ features }) => setPointer(Boolean(features?.length))}
           onMouseLeave={() => setPointer(false)}
@@ -90,34 +132,13 @@ export function MapView({ initialBounds, features, selectedId, target, onViewpor
               const zoom = await source.getClusterExpansionZoom(Number(feature.properties.cluster_id));
               const [lon, lat] = feature.geometry.coordinates;
               const nearestLon = lon + 360 * Math.round((instance.getCenter().lng - lon) / 360);
-              instance.easeTo({ center: [nearestLon, lat], zoom });
+              instance.easeTo({ center: [nearestLon, lat], zoom, duration: reducedMotion ? 0 : 320 });
             } catch {
               // The source can change while the cluster lookup is in flight.
             }
           }}
         >
-          <Source id="places" type="geojson" data={features} cluster clusterRadius={50} clusterMaxZoom={14}>
-            <Layer id="place-pin-halo" type="circle" filter={['!', ['has', 'point_count']]}
-              paint={{
-                'circle-color': ['match', ['get', 'kind'], 'indoor_play', '#c4511e', 'splash_pad', '#1568a8', '#127a42'],
-                'circle-radius': ['case', ['==', ['get', 'id'], selectedId ?? ''], 20, 14],
-                'circle-opacity': 0.22,
-                'circle-blur': 0.55,
-              }} />
-            <Layer id="place-clusters" type="circle" filter={['has', 'point_count']}
-              paint={{ 'circle-color': '#0e6b3a', 'circle-radius': ['step', ['get', 'point_count'], 18, 25, 23, 100, 28], 'circle-stroke-width': 2, 'circle-stroke-color': '#fffdf9' }} />
-            <Layer id="place-cluster-count" type="symbol" filter={['has', 'point_count']}
-              layout={{ 'text-field': '{point_count_abbreviated}', 'text-size': 14 }}
-              paint={{ 'text-color': '#fff' }} />
-            <Layer id="place-pins" type="circle" filter={['!', ['has', 'point_count']]}
-              paint={{
-                'circle-color': ['match', ['get', 'kind'], 'indoor_play', '#c4511e', 'splash_pad', '#1568a8', '#127a42'],
-                'circle-radius': ['case', ['==', ['get', 'id'], selectedId ?? ''], 11, 7.5],
-                'circle-stroke-width': ['case', ['==', ['get', 'id'], selectedId ?? ''], 3, 2],
-                'circle-stroke-color': '#fffdf9',
-              }} />
-          </Source>
-          <NavigationControl position="top-right" />
+          <PlaceLayers features={features} selectedId={selectedId} theme={theme} clusterFont={basemap.clusterFont} />
           <AttributionControl position="bottom-right" compact={false} customAttribution={basemap.attribution} />
         </Map>
       </div>
