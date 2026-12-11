@@ -33,7 +33,23 @@ public static class PhotoServices
         }
     }
 
-    internal static string? UploadOrigin(IConfiguration config) =>
-        config["Storage:Provider"] == "S3" && (config["Storage:S3:UploadUrl"] ?? config["Storage:S3:ServiceUrl"]) is { } url
-            ? PhotoMedia.HttpOrigin(url) : null;
+    internal static string? UploadOrigin(IConfiguration config)
+    {
+        var s3 = new S3StorageOptions(config);
+        if (config["Storage:Provider"] != "S3" || s3.UploadUrl is not { } url)
+        {
+            return null;
+        }
+
+        var origin = PhotoMedia.HttpOrigin(url);
+        var endpoint = new UriBuilder(origin);
+        var bucket = s3.QuarantineBucket ?? "photo-quarantine";
+        if (!s3.ForcePathStyle && endpoint.Uri.HostNameType == UriHostNameType.Dns &&
+            Uri.CheckHostName(bucket) == UriHostNameType.Dns && !bucket.Contains('.'))
+        {
+            endpoint.Host = $"{bucket}.{endpoint.Host}";
+            return endpoint.Uri.GetLeftPart(UriPartial.Authority);
+        }
+        return origin;
+    }
 }

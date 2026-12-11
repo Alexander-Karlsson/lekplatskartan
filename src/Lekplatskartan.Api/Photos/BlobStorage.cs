@@ -123,36 +123,43 @@ public sealed class S3BlobStorage : IBlobStorage, IDisposable
     private readonly Protocol _uploadProtocol;
     private readonly string _quarantine;
     private readonly string _public;
+    private readonly string _publishedPrefix;
 
     public S3BlobStorage(IConfiguration config)
     {
-        var s3 = config.GetSection("Storage:S3");
-        var endpoint = s3["ServiceUrl"] ?? throw new InvalidOperationException("Storage:S3:ServiceUrl is required.");
-        var uploadEndpoint = s3["UploadUrl"] ?? endpoint;
+        var s3 = new S3StorageOptions(config);
+        var endpoint = s3.ServiceUrl ?? throw new InvalidOperationException("Storage:S3:ServiceUrl is required.");
+        var uploadEndpoint = s3.UploadUrl ?? endpoint;
         _uploadProtocol = new Uri(uploadEndpoint).Scheme == Uri.UriSchemeHttp ? Protocol.HTTP : Protocol.HTTPS;
         var credentials = new BasicAWSCredentials(
-            s3["AccessKey"] ?? throw new InvalidOperationException("Storage:S3:AccessKey is required."),
-            s3["SecretKey"] ?? throw new InvalidOperationException("Storage:S3:SecretKey is required."));
-        _client = new AmazonS3Client(credentials, Configuration(endpoint, s3));
-        _signer = new AmazonS3Client(credentials, Configuration(uploadEndpoint, s3));
-        _quarantine = config["Storage:QuarantineBucket"] ?? "photo-quarantine";
-        _public = config["Storage:PublicBucket"] ?? "photo-public";
-        if (_quarantine == _public)
+            s3.AccessKey ?? throw new InvalidOperationException("Storage:S3:AccessKey is required."),
+            s3.SecretKey ?? throw new InvalidOperationException("Storage:S3:SecretKey is required."));
+        _quarantine = s3.QuarantineBucket ?? "photo-quarantine";
+        _public = s3.PublicBucket ?? "photo-public";
+        _publishedPrefix = s3.SharedBucket ? "published/" : "";
+        if (s3.SharedBucket && !(config["Media:BaseUrl"] ?? "/media").TrimEnd('/').Equals("/media", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("A shared photo bucket requires Media:BaseUrl=/media.");
+        }
+        if (!s3.SharedBucket && _quarantine == _public)
         {
             throw new InvalidOperationException("Photo quarantine and public buckets must be distinct.");
         }
+        _client = new AmazonS3Client(credentials, Configuration(endpoint, s3));
+        _signer = new AmazonS3Client(credentials, Configuration(uploadEndpoint, s3));
     }
 
-    private static AmazonS3Config Configuration(string endpoint, IConfiguration s3) => new()
+    private static AmazonS3Config Configuration(string endpoint, S3StorageOptions s3) => new()
     {
         ServiceURL = endpoint,
-        AuthenticationRegion = s3["Region"] ?? "auto",
-        ForcePathStyle = s3.GetValue("ForcePathStyle", true),
+        AuthenticationRegion = s3.Region,
+        ForcePathStyle = s3.ForcePathStyle,
         RequestChecksumCalculation = RequestChecksumCalculation.WHEN_REQUIRED,
         ResponseChecksumValidation = ResponseChecksumValidation.WHEN_REQUIRED
     };
 
     private string Bucket(bool isPublic) => isPublic ? _public : _quarantine;
+    private string ObjectKey(bool isPublic, string key) => isPublic ? _publishedPrefix + key : key;
 
     public Task<string> UploadUrl(PhotoUpload upload)
     {
@@ -174,7 +181,7 @@ public sealed class S3BlobStorage : IBlobStorage, IDisposable
     {
         try
         {
-            var response = await _client.GetObjectMetadataAsync(Bucket(isPublic), key, ct);
+            var response = await _client.GetObjectMetadataAsync(Bucket(isPublic), ObjectKey(isPublic, key), ct);
             return new BlobInfo(response.ContentLength, response.Headers.ContentType);
         }
         catch (AmazonS3Exception error) when (error.StatusCode == HttpStatusCode.NotFound)
@@ -187,7 +194,7 @@ public sealed class S3BlobStorage : IBlobStorage, IDisposable
     {
         try
         {
-            var response = await _client.GetObjectAsync(Bucket(isPublic), key, ct);
+            var response = await _client.GetObjectAsync(Bucket(isPublic), ObjectKey(isPublic, key), ct);
             // The caller disposes the response stream.
             return response.ResponseStream;
         }
@@ -202,7 +209,7 @@ public sealed class S3BlobStorage : IBlobStorage, IDisposable
         await _client.PutObjectAsync(new PutObjectRequest
         {
             BucketName = Bucket(isPublic),
-            Key = key,
+            Key = ObjectKey(isPublic, key),
             InputStream = body,
             ContentType = contentType,
             AutoCloseStream = false,
@@ -211,7 +218,8 @@ public sealed class S3BlobStorage : IBlobStorage, IDisposable
         }, ct);
     }
 
-    public Task Delete(bool isPublic, string key, CancellationToken ct) => _client.DeleteObjectAsync(Bucket(isPublic), key, ct);
+    public Task Delete(bool isPublic, string key, CancellationToken ct) =>
+        _client.DeleteObjectAsync(Bucket(isPublic), ObjectKey(isPublic, key), ct);
 
     public async IAsyncEnumerable<BlobEntry> Originals([EnumeratorCancellation] CancellationToken ct)
     {

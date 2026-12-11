@@ -32,7 +32,7 @@
 3. **Karta:** MapLibre GL JS med Protomaps/OSM-basemap (nära noll kostnad) som standard. Google Maps JS API är ett fullt möjligt alternativ för *enbart visning* av vår egen data, men det kostar mycket vid tillväxt (se avsnitt 2.4) och har en villkorsgråzon.
 4. **Google används där det är tillåtet och smart:** Inloggning med Google, "Öppna i Google Maps"-länkar och färdbeskrivningar (Maps URLs, gratis och utan nyckel), `place_id`-koppling som valfri tilläggsfunktion, och eventuellt Places UI Kit för ortssökning och "café i närheten" (ett undantag från EES-reglerna, men märkt Experimental i dokumentationen).
 
-**Stack:** .NET 10 + ASP.NET Core (minimal API), EF Core + Npgsql + NetTopologySuite, PostgreSQL + PostGIS, React + TypeScript + Vite, MapLibre GL JS, ASP.NET Core Identity med Google-inloggning, Cloudflare R2 för bilder, Fly.io (Stockholm) för drift. Testning med xUnit + Testcontainers (PostGIS), Vitest + RTL och Playwright.
+**Stack:** .NET 10 + ASP.NET Core (minimal API), EF Core + Npgsql + NetTopologySuite, PostgreSQL + PostGIS, React + TypeScript + Vite, MapLibre GL JS, ASP.NET Core Identity med Google-inloggning, private Tigris photo storage, Fly.io and Neon in Frankfurt for production. Testning med xUnit + Testcontainers (PostGIS), Vitest + RTL och Playwright.
 
 **Uppskattad driftkostnad:** ca 10–18 USD/mån vid 1 000 användare per månad, ca 25–55 USD vid 10 000 och ca 100–270 USD vid 100 000. Med Google Maps som baskarta tillkommer ca 0 / 140 / 1 750 USD per månad. Se avsnitt 5.
 
@@ -255,9 +255,9 @@ Enligt Googles guide *Manage Google Maps Platform costs*:
 | Frontend | **React 19 + TypeScript + Vite**, TanStack Query, React Router, react-i18next | Samma som ToDo-appen |
 | Karta | **MapLibre GL JS** (via `react-map-gl/maplibre`) | Öppen källkod, vektor, inbyggd klustring av GeoJSON-källor, offline möjligt |
 | Auth | **ASP.NET Core Identity** + cookie-auth + externa inloggningar (Google, senare Apple) | Full kontroll, ingen månadsavgift, visar kompetens |
-| Bildlagring | **Cloudflare R2** (S3-kompatibel), CDN framför | Gratis egress, 10 GB gratis lagring |
+| Bildlagring | **Private Tigris** (S3-compatible), EU-only location | The API serves approved variants through `/media`. |
 | Bildbehandling | **ImageSharp** (eller SkiaSharp) | Omkodning rensar EXIF, miniatyrer, orientering |
-| Drift | **Fly.io (arn/Stockholm) + Fly Managed Postgres med PostGIS** (alt. Neon eller Azure) | Billigt, containers, enkel CI/CD |
+| Drift | **Fly.io (`fra`) + Neon PostgreSQL 17 with PostGIS (AWS Frankfurt)** | One auto-stopping Machine. |
 | CI/CD | **GitHub Actions** | GITY hanterar repo/PR/merge |
 
 ### 3.2 Databas: PostgreSQL + PostGIS (valt) kontra alternativ
@@ -356,7 +356,7 @@ flowchart LR
         R2Q["R2: karantän-bucket"]
     end
 
-    subgraph App["Fly.io (arn) - ASP.NET Core 10"]
+    subgraph App["Fly.io (fra) - ASP.NET Core 10"]
         API["Minimal API<br/>Identity + cookie-auth<br/>meta-injektion/SEO"]
         JOBS["Hangfire-jobb<br/>bild, import, aggregering"]
     end
@@ -560,8 +560,7 @@ import_runs
 
 | Alternativ | App | Databas | Uppskattad kostnad (småskala) | Kommentar |
 |---|---|---|---|---|
-| **A. Fly.io (rek.)** | Machine shared-cpu-1x 512 MB–1 GB (ca 3,70–6,70 USD/mån i billigaste regionerna; Stockholm kan vara dyrare **[Verifiera]**) | **Fly Managed Postgres med PostGIS** (Developer från ca 4 USD/mån enligt prislistan, **[Verifiera att nivån räcker och att PostGIS aktiveras vid skapande]**) | **ca 10–18 USD/mån** | Enkelt, EU-region (arn), Docker. |
-| B. Neon + valfri app | App på Fly/Container Apps | **Neon** (PostGIS stöds, Free 100 CU-timmar och 1 GB/projekt, Launch 0,106 USD per CU-timme) | ca 10–20 USD | Scale-to-zero ger kall start, bra för utveckling/staging. |
+| **A. Fly.io + Neon (selected)** | One `shared-cpu-1x` Machine with 1 GB of RAM in Frankfurt | Neon Free, Postgres 17 with PostGIS in AWS Frankfurt | Usage-based Fly compute and Tigris storage | Both compute tiers can suspend when idle. |
 | C. Azure | **Container Apps** (Consumption: 180 000 vCPU-sek, 360 000 GiB-sek, 2 M anrop/mån gratis) eller App Service B1 | **Azure Database for PostgreSQL Flexible Server** (B1ms från ca 12 USD/mån, PostGIS) | ca 25–45 USD | Starkaste CV-signalen om du siktar på Microsoft-miljöer, men dyrare och mer konfiguration. |
 | D. Supabase | – | Hanterad Postgres + PostGIS | – | Bra, men funktionerna (auth, storage) överlappar det vi bygger själva. |
 
@@ -569,10 +568,10 @@ import_runs
 
 **Övrigt:**
 
-- **Domän:** ca 100–250 SEK/år för `.se` **[Verifiera tillgänglighet och pris på `lekplatskartan.se`]**.
+- **Public origin.** `https://lekplatskartan.fly.dev`
 - **E-post (bekräftelse, återställning):** transaktionstjänst med gratisnivå (Resend, Brevo, Postmark) **[Verifiera]**.
-- **Övervakning:** OpenTelemetry → Grafana Cloud Free eller Application Insights; Sentry Free för fel. Uptime-ping.
-- **Säkerhetskopior:** Managed Postgres PITR, plus nattlig `pg_dump` till R2. Testa återställning en gång.
+- **Monitoring.** Structured Fly logs and Fly health checks.
+- **Backups.** Neon instant restore and daily `pg_dump` to a private S3 location. [Restore drill](backup-restore.md#restore-test)
 - **Cloudflare (Free):** DNS, CDN, grundläggande WAF, rate limiting.
 
 ### 5.4 Kostnadsprognos (månad, USD, exkl. moms)
@@ -582,11 +581,11 @@ import_runs
 | Post | 1 000 användare | 10 000 användare | 100 000 användare |
 |---|---|---|---|
 | App (Fly) | 4–7 | 7–15 (1–2 maskiner) | 30–80 (2–4 maskiner) |
-| Databas (Managed Postgres) | 4–10 | 15–30 | 60–150 |
-| Bilder (R2) | ≈ 0 | ≈ 0–0,50 | 0,50–2 |
+| Database (Neon) | Free tier within plan limits | See Neon pricing | See Neon pricing |
+| Photos (Tigris) | ≈ 0 | ≈ 0–0,50 | 0,50–2 |
 | Baskarta (Protomaps/R2) | ≈ 0 | ≈ 0–1 | 2–5 |
 | E-post, övervakning (gratisnivåer) | 0 | 0–10 | 10–30 |
-| Domän | ≈ 1 | ≈ 1 | ≈ 1 |
+| Fly hostname | 0 | 0 | 0 |
 | **Summa utan Google-karta** | **ca 10–18** | **ca 25–55** | **ca 100–270** |
 | *Tillägg: Google Dynamic Maps som baskarta* | +0 | **+140** | **+1 750** |
 | *Tillägg: Google Places UI Kit-sök (20 % av besöken söker)* | +0 | +0 | ca +500 |
@@ -673,7 +672,7 @@ Lighthouse 12 tog bort PWA-kategorin. Playwright kontrollerar manifest, ikoner o
 
 ### PR 8 – Drift, observabilitet, lansering, Google-tillägg (ca 3–4 kvällar)
 
-**Innehåll:** Dockerfile (multi-stage), `fly.toml`, Managed Postgres med PostGIS, R2-buckets och CDN, secrets, `deploy.yml`, domän + TLS, OpenTelemetry/Sentry, backup-rutin och återställningstest, Cloudflare-regler, GDPR-sidor färdiga (integritetspolicy, villkor, cookie-info, kontaktuppgift), lanseringschecklista. **Valfritt Google-tillägg:** (a) `place_id`-koppling via Text Search (Essentials IDs Only) som körs som jobb mot egna platser, med uppdatering av ID äldre än 12 månader, (b) Places UI Kit-sök eller platsdetaljer bakom en funktionsflagga (respektera Experimental-status och attribution), (c) budgetvarningar och dagskvoter om något Google-API aktiveras.
+PR 8 covers the multi-stage Dockerfile, Frankfurt Fly deployment, Neon PostgreSQL 17 with PostGIS, EU-only private Tigris storage, staged secrets and certificate-protected data-protection keys, CI deployment, Fly logs and health checks, and backup and restore checks. [Production configuration](configuration.md) · [Launch checklist](launch-checklist.md)
 
 **Acceptanskriterier:** Produktions-URL svarar över HTTPS; deploy sker automatiskt vid merge; återställning från backup testad; felspårning fångar ett testfel; alla attributioner och juridiska sidor finns; kostnads-/kvotvarningar konfigurerade; README beskriver körning, arkitektur, datakällor och licenser.
 
@@ -779,7 +778,7 @@ Om du ändå vill använda Googles karta eller Places i större skala, skicka en
 **Drift och kostnad**
 - Cloudflare R2: https://developers.cloudflare.com/r2/pricing/
 - Neon: https://neon.com/pricing
-- Fly.io: https://fly.io/docs/about/pricing/ och https://docs.fly.io/postgres/extensions
+- [Fly pricing](https://fly.io/docs/about/pricing/) · [Neon PostGIS](https://neon.com/docs/extensions/postgis)
 - Azure Container Apps: https://azure.microsoft.com/en-us/pricing/details/container-apps/
 - Azure Database for PostgreSQL Flexible Server: https://azure.microsoft.com/en-us/pricing/details/postgresql/flexible-server/
 

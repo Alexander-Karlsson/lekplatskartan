@@ -1,0 +1,75 @@
+name: Database backup
+
+on:
+  schedule:
+    - cron: "23 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: database-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: production
+    steps:
+      - name: Check backup configuration
+        id: config
+        env:
+          BACKUPS_ENABLED: ${{ vars.BACKUPS_ENABLED }}
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+          BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+          BACKUP_S3_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+          BACKUP_S3_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+        run: |
+          if [[ "$BACKUPS_ENABLED" != true ]]; then
+            echo '::notice::Database backups are disabled. Set BACKUPS_ENABLED=true when configuration is ready.'
+            exit 0
+          fi
+          missing=false
+          for name in BACKUP_DATABASE_URL BACKUP_S3_ENDPOINT \
+            BACKUP_S3_BUCKET BACKUP_S3_ACCESS_KEY_ID BACKUP_S3_SECRET_ACCESS_KEY; do
+            if [[ -z "${!name}" ]]; then
+              echo "::notice::Missing backup configuration: $name"
+              missing=true
+            fi
+          done
+          if [[ "$missing" == false ]]; then
+            echo 'enabled=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: steps.config.outputs.enabled == 'true'
+        with:
+          persist-credentials: false
+      - name: Install PostgreSQL 17 client
+        if: steps.config.outputs.enabled == 'true'
+        run: |
+          set -euo pipefail
+          keyring=/usr/share/keyrings/postgresql-pgdg.asc
+          timeout 30 curl --fail --silent --show-error https://www.postgresql.org/media/keys/ACCC4CF8.asc |
+            sudo tee "$keyring" > /dev/null
+          printf 'deb [signed-by=%s] https://apt.postgresql.org/pub/repos/apt noble-pgdg main\n' "$keyring" |
+            sudo tee /etc/apt/sources.list.d/postgresql-pgdg.list > /dev/null
+          timeout 90 sudo apt-get update
+          timeout 120 sudo apt-get install -y --no-install-recommends postgresql-client-17
+          echo '/usr/lib/postgresql/17/bin' >> "$GITHUB_PATH"
+          timeout 10 aws --version
+      - name: Dump directly from Neon and upload
+        if: steps.config.outputs.enabled == 'true'
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+          BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+          BACKUP_S3_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+          BACKUP_S3_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+          BACKUP_PREFIX: ${{ vars.BACKUP_PREFIX }}
+          BACKUP_RETENTION_DAYS: ${{ vars.BACKUP_RETENTION_DAYS }}
+          BACKUP_S3_REGION: ${{ vars.BACKUP_S3_REGION }}
+        run: timeout 20m scripts/backup-db.sh

@@ -1,21 +1,67 @@
 using Lekplatskartan.Api.Accounts;
 using Lekplatskartan.Api.Data;
 using Lekplatskartan.Api.Community;
+using Lekplatskartan.Api.Deployment;
 using Lekplatskartan.Api.Endpoints;
 using Lekplatskartan.Api.Seo;
 using Lekplatskartan.Api.Photos;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
-var builder = WebApplication.CreateBuilder(args);
-var connectionString = builder.Configuration.GetConnectionString("Default")
-    ?? throw new InvalidOperationException("ConnectionStrings:Default is required.");
-var migrateOnStartup = builder.Configuration.GetValue<bool?>("Database:MigrateOnStartup");
+var migrateOnly = args is ["--migrate"];
+var builder = WebApplication.CreateBuilder(migrateOnly ? [] : args);
+var production = builder.Environment.IsProduction();
+if (production)
+{
+    builder.Logging.ClearProviders();
+    builder.Logging.AddJsonConsole(options =>
+    {
+        options.UseUtcTimestamp = true;
+        options.TimestampFormat = "yyyy-MM-dd'T'HH:mm:ss.fff'Z'";
+    });
+}
 
-builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseNpgsql(connectionString, postgres => postgres.UseNetTopologySuite()));
-builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("postgres", tags: ["ready"]);
+if (migrateOnly)
+{
+    await using var release = builder.Build();
+    return await DatabaseMigration.RunReleaseAsync(release.Services);
+}
+
+builder.Services.AddDbContext<AppDbContext>((services, options) =>
+{
+    var config = services.GetRequiredService<IConfiguration>();
+    var connection = DatabaseConnection.Read(config) ??
+        throw new InvalidOperationException(DatabaseConnection.ValidationMessage(DatabaseConnection.Setting(config, migrateOnly: false)));
+    options.UseNpgsql(connection, postgres => postgres.UseNetTopologySuite());
+});
+
+if (!production && DatabaseConnection.Read(builder.Configuration) is null)
+{
+    throw new InvalidOperationException(DatabaseConnection.ValidationMessage(DatabaseConnection.Setting(builder.Configuration, migrateOnly: false)));
+}
+using var certificates = new DataProtectionCertificates(builder.Configuration, required: production);
+builder.Services.AddSingleton(certificates);
+if (production || certificates.Current is not null)
+{
+    var protection = builder.Services.AddDataProtection();
+    if (production)
+    {
+        protection.SetApplicationName("Lekplatskartan").PersistKeysToDbContext<AppDbContext>();
+    }
+    certificates.Configure(protection);
+}
+var migrateOnStartup = production ? false : builder.Configuration.GetValue<bool?>("Database:MigrateOnStartup");
+if (production)
+{
+    builder.Services.AddSingleton<IValidateOptions<ProductionOptions>, ProductionOptionsValidator>();
+    builder.Services.AddOptions<ProductionOptions>()
+        .Configure<IConfiguration>((options, config) => options.Read(config))
+        .ValidateOnStart();
+}
+builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("postgres", tags: ["ready"], timeout: TimeSpan.FromSeconds(15));
 builder.Services.AddOpenApi();
 builder.Services.AddResponseCompression(options =>
 {
@@ -40,6 +86,24 @@ builder.Services.AddSingleton<SpaTemplate>();
 builder.Services.AddHostedService<AggregationJob>();
 
 var app = builder.Build();
+
+if (production)
+{
+    // Validate before middleware setup reads storage URLs for CSP.
+    _ = app.Services.GetRequiredService<IOptions<ProductionOptions>>().Value;
+    if (!ProductionOptions.Present(app.Configuration[DatabaseConnection.DirectUrl]))
+    {
+        app.Logger.LogWarning("DATABASE_URL_DIRECT is missing. Configure a direct PostgreSQL connection before running release migrations.");
+    }
+}
+else if (certificates.Errors.Count > 0)
+{
+    throw new OptionsValidationException("DataProtection", typeof(DataProtectionCertificates), certificates.Errors);
+}
+foreach (var warning in certificates.Warnings)
+{
+    app.Logger.LogWarning("{CertificateWarning}", warning);
+}
 
 if (migrateOnStartup is true)
 {
@@ -110,5 +174,6 @@ app.UseAuthorization();
 app.UseApiAntiforgery();
 
 await app.RunAsync();
+return 0;
 
 public partial class Program;

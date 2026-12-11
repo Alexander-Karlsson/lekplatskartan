@@ -6,7 +6,10 @@
 !models/
 !models/**
 !src/
-!src/**
+!src/Lekplatskartan.Api/
+!src/Lekplatskartan.Api/**
+!src/Lekplatskartan.Domain/
+!src/Lekplatskartan.Domain/**
 !web/
 !web/**
 **/bin
@@ -18,3 +21,8 @@
 **/.env*
 **/*.tsbuildinfo
 **/App_Data
+**/*.log
+web/e2e
+web/artifacts
+web/playwright-report
+web/test-results

@@ -14,8 +14,8 @@ jobs:
     env:
       CI: "true"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: 10.0.x
       - run: dotnet restore
@@ -29,8 +29,8 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           cache: npm
@@ -40,11 +40,31 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - run: timeout 600 docker build --load --tag lekplatskartan:ci .
+      - name: Check published assets and native libraries
+        run: |
+          timeout 30 docker run --rm -i --entrypoint sh lekplatskartan:ci -es <<'SH'
+            test "$(id -u)" -ne 0
+            test -r /app/wwwroot/index.html
+            test -s /app/models/face_detection_yunet_2023mar.onnx
+            for library in libSkiaSharp.so libonnxruntime.so libonnxruntime_providers_shared.so; do
+              dependencies=$(ldd "/app/runtimes/linux-x64/native/$library")
+              case "$dependencies" in
+                *"not found"*) printf "%s\n" "$dependencies"; exit 1 ;;
+              esac
+            done
+          SH
+
   e2e:
     runs-on: ubuntu-latest
     services:
       db:
-        image: postgis/postgis:17-3.5
+        image: postgis/postgis:17-3.5@sha256:01a6a70e41e6c4467c8f55f6063555ed72db2d6662cd0d571040d42eadaeb6f6
         env:
           POSTGRES_DB: lekplatskartan_e2e
           POSTGRES_USER: lekplatskartan
@@ -64,11 +84,11 @@ jobs:
       RateLimits__AuthPerMinute: "100"
       Auth__AdminEmails__0: foto-admin@example.test
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: 10.0.x
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           cache: npm
@@ -94,7 +114,7 @@ jobs:
           timeout 45 curl --retry 30 --retry-connrefused --retry-delay 1 --fail --silent --show-error http://localhost:5080/health/ready
           timeout 45 curl --retry 30 --retry-connrefused --retry-delay 1 --fail --silent --show-error http://localhost:5081/health/ready
           timeout 540 npm --prefix web run test:e2e
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
           name: playwright-report
@@ -106,7 +126,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       db:
-        image: postgis/postgis:17-3.5
+        image: postgis/postgis:17-3.5@sha256:01a6a70e41e6c4467c8f55f6063555ed72db2d6662cd0d571040d42eadaeb6f6
         env:
           POSTGRES_DB: lekplatskartan_e2e
           POSTGRES_USER: lekplatskartan
@@ -123,11 +143,11 @@ jobs:
       ASPNETCORE_ENVIRONMENT: E2E
       Auth__AllowHttp: "true"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: 10.0.x
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           cache: npm
@@ -145,7 +165,7 @@ jobs:
           trap 'kill "$api_pid" 2>/dev/null || true' EXIT
           timeout 45 curl --retry 30 --retry-connrefused --retry-delay 1 --fail --silent --show-error http://localhost:5080/health/ready
           (cd web && timeout 540 npx --no-install lhci autorun)
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: lighthouse-report
