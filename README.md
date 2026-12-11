@@ -399,6 +399,15 @@ dotnet run --project src/Lekplatskartan.Importer -- seed-demo-community
 
 This adds a few pending places, a correction and an open report to the local database, so that the moderator queue has content.
 
+## PWA, tillgänglighet och prestanda
+
+- **PWA (vite-plugin-pwa):** appen kan installeras med svenskt manifest och ikoner i 192/512 px samt maskable, och har en knapp "Installera appen" när webbläsaren erbjuder det. Appskalet förcachas, och navigering utan nät faller tillbaka på `index.html` (utom `/api`, `/media` och sitemaps). Favoriter, platsdetaljer och platssidor cachas med NetworkFirst, och "Senast visade" sparas i `localStorage`. Utan nät visas bannern "Du är offline – visar sparade platser". När en ny version finns visas "Ny version finns – Uppdatera". Service workern cachar bara tillåtna GET-anrop, och CSP har `worker-src 'self'`.
+- **Prestanda:** routerna laddas lazy, och MapLibre samt moderations- och kontovyer delas ut i egna chunkar (`manualChunks`). JS som laddas från HTML gick från 1 678,67 kB (478,49 kB gzip) till 381,64 kB (122,45 kB gzip). MapLibre laddas separat (1 197,55 kB, 330,59 kB gzip).
+- **Mörkt läge:** temabytet väntar inte längre på en hängande begäran om den ljusa stilen, så kartrutorna visas i mörkt läge på både desktop och mobil.
+- **Felsidor och tomma lägen:** 404 (även för okända platser, med HTTP 404) och 500/felgräns i glasdesign. Tomma lägen finns för sökning, filter, favoriter, moderatorkö och notiser.
+- **Lekplatsrunda (`/runda`):** välj platser från platskortet eller favoriterna, ändra ordning och öppna en gånglänk i Google Maps (`https://www.google.com/maps/dir/?api=1`, högst 9 waypoints, alltså 11 stopp). Det är bara en länk, inget Google-API används.
+- **Tillgänglighet:** filterchipsen har minst 5,77:1 i kontrast för text och kant i båda lägena (uppmätt från tokens). Axe-tester med `@axe-core/playwright` körs i e2e.
+
 ## SEO
 
 Places have the URL `/lekplats/{kommun-slug}/{plats-slug}` and municipality pages have the URL `/lekplatser/{kommun-slug}`. When the API serves the built web app, the home page, place pages and municipality pages get their own title, description, canonical, Open Graph, Twitter metadata and JSON-LD. Unknown place and municipality pages respond with HTTP 404 and `noindex`. During development with Vite, the page title is updated in the browser.
@@ -436,7 +445,7 @@ docker-compose.yml
 - [x] PR 4 · Tags, ratings, reviews and SEO pages
 - [x] PR 5 · Photos
 - [x] PR 6 · New places, corrections, reports and moderation
-- [ ] PR 7 · PWA, accessibility and performance
+- [x] PR 7 · PWA, accessibility and performance
 - [ ] PR 8 · Operations, observability, launch and optional Google additions
 
 ## Contributing
