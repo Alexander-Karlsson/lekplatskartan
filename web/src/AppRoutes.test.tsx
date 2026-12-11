@@ -58,6 +58,21 @@ it('requires sign-in at /notiser before requesting notifications', async () => {
   expect(fetcher.mock.calls.map(([url]) => url)).toEqual(['/api/me']);
 });
 
+it('lists the signed-in user’s submissions and suggestions at /mina-bidrag', async () => {
+  renderRoute('/mina-bidrag', user, {
+    '/api/me/contributions': {
+      places: [{ id: 'submission', name: 'Nya lekplatsen', status: 'pending' }],
+      suggestions: [{ id: 'suggestion', name: 'Plaskdammen', kind: 'name', status: 'accepted' }],
+    },
+  });
+
+  expect(screen.getByRole('heading', { name: 'Mina bidrag' })).toBeVisible();
+  const submission = await screen.findByRole('heading', { name: 'Nya lekplatsen' });
+  const suggestion = await screen.findByRole('heading', { name: 'Plaskdammen' });
+  expect(within(submission.closest('li')!).getByText('Väntar på granskning')).toBeVisible();
+  expect(within(suggestion.closest('li')!).getByText('Godkänd')).toBeVisible();
+});
+
 it('renders the unified queue at /moderering and navigates to the audit log', async () => {
   renderRoute('/moderering', moderator, {
     '/api/moderation/queue?status=open&page=1': {

@@ -1,7 +1,7 @@
 .add-place-control {
   position: absolute;
   z-index: 2;
-  inset: var(--rail-top) var(--edge-right) auto auto;
+  inset: var(--panel-top) var(--edge-right) auto auto;
 }
 
 .add-place-panel {

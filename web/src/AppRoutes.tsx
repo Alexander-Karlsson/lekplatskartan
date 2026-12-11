@@ -6,7 +6,7 @@ import { PrivacyPage, TermsPage } from './accounts/PolicyPages';
 import { MunicipalityPage } from './community/MunicipalityPage';
 import { ModeratorPhotos } from './photos/ModeratorPhotos';
 import { App } from './App';
-import { NotificationsPage } from './community/CommunityPages';
+import { ContributionsPage, NotificationsPage } from './community/CommunityPages';
 import { ModeratorPage } from './community/ModeratorPage';
 import { ReportPage } from './community/ReportDialog';
 
@@ -24,6 +24,7 @@ export function AppRoutes() {
     <Route path="/aterstall-losenord" element={<ResetPage />} />
     <Route path="/rapportera" element={<ReportPage />} />
     <Route path="/notiser" element={<NotificationsPage />} />
+    <Route path="/mina-bidrag" element={<ContributionsPage />} />
     <Route path="/moderering" element={<ModeratorPage />} />
     <Route path="/moderering/logg" element={<ModeratorPage audit />} />
     <Route path="/moderering/foton" element={<ModeratorPhotos />} />

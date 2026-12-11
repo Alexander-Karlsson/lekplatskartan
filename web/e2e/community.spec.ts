@@ -29,7 +29,7 @@ test('moderates a new place, a correction and a review reported by three users',
 
     await page.goto('/');
     await expect(page.getByLabel(`Kontomeny för ${ownerName}`)).toBeVisible();
-    await page.getByRole('button', { name: 'Lägg till plats' }).press('Enter');
+    await page.getByRole('button', { name: 'Lägg till plats' }).click();
     await page.getByLabel('Latitud').fill('58.3802');
     await page.getByLabel('Longitud').fill('12.32');
     await page.getByRole('button', { name: 'Fortsätt' }).click();
