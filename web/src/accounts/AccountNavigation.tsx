@@ -1,9 +1,10 @@
+import { Heart, LogOut, UserRound } from 'lucide-react';
 import { useMutation } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from './auth';
 import { mutate, withReturnUrl } from './api';
-import './accounts.css';
+
 
 export function AccountNavigation() {
   const { t } = useTranslation();
@@ -21,16 +22,23 @@ export function AccountNavigation() {
   });
   const initials = user?.displayName.split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]?.toLocaleUpperCase('sv')).join('');
 
+  if (!user && (isPending || location.pathname === '/logga-in')) return null;
+
   return <nav className="account-nav" aria-label={t('account.profile')}>
-    {user ? <details className="account-menu" key={location.pathname}>
+    {user ? <details className="account-menu" key={location.pathname} onKeyDown={event => {
+      if (event.key === 'Escape' && event.currentTarget.open) {
+        event.currentTarget.open = false;
+        event.currentTarget.querySelector('summary')?.focus();
+      }
+    }}>
       <summary aria-label={t('account.accountMenu', { name: user.displayName })}>{initials}</summary>
-      <div className="account-menu-links">
-        <Link to="/profil">{t('account.profile')}</Link>
-        <Link to="/favoriter">{t('account.favorites')}</Link>
-        <button type="button" disabled={logout.isPending} onClick={() => logout.mutate()}>{t('account.logout')}</button>
+      <div className="account-menu-links glass glass-strong">
+        <Link to="/profil"><UserRound size={17} aria-hidden="true" />{t('account.profile')}</Link>
+        <Link to="/favoriter"><Heart size={17} aria-hidden="true" />{t('account.favorites')}</Link>
+        <button type="button" disabled={logout.isPending} onClick={() => logout.mutate()}><LogOut size={17} aria-hidden="true" />{t('account.logout')}</button>
         {logout.isError && <p role="alert">{t('account.error')}</p>}
       </div>
-    </details> : !isPending && <Link className="account-button"
-      to={loginUrl}>{t('account.login')}</Link>}
+    </details> : <Link className="account-button"
+      to={loginUrl}><UserRound size={16} aria-hidden="true" />{t('account.login')}</Link>}
   </nav>;
 }

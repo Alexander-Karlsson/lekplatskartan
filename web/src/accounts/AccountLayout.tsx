@@ -1,19 +1,16 @@
 import type { PropsWithChildren } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router';
-import { AccountNavigation } from './AccountNavigation';
+import { AppBar } from '../components/AppBar';
 import { withReturnUrl } from './api';
 import { useAuth, type Account } from './auth';
 
 export function AccountLayout({ title, children }: PropsWithChildren<{ title: string }>) {
   const { t } = useTranslation();
   return <div className="account-page">
-    <header className="app-bar">
-      <h1><Link className="account-home" to="/">{t('title')}</Link></h1>
-      <AccountNavigation />
-    </header>
-    <main className="account-main">
-      <h2>{title}</h2>
+    <AppBar />
+    <main className="account-main glass glass-strong">
+      <h1>{title}</h1>
       {children}
     </main>
     <footer className="account-footer">

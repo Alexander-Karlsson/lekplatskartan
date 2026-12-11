@@ -1,0 +1,40 @@
+.glass,
+.map .maplibregl-ctrl-attrib {
+  --glass-tint: var(--glass-bg);
+  --glass-elevation: var(--glass-shadow-small);
+  background: var(--glass-tint);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  backdrop-filter: blur(20px) saturate(1.4);
+  box-shadow: var(--glass-highlight), var(--glass-elevation);
+}
+
+.glass-strong,
+.map .maplibregl-ctrl-attrib {
+  --glass-tint: var(--glass-bg-strong);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass,
+  .map .maplibregl-ctrl-attrib {
+    background: var(--glass-fallback);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .glass,
+  .map .maplibregl-ctrl-attrib {
+    background: var(--glass-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@keyframes panel-enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes content-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

@@ -68,7 +68,7 @@ function Profile({ user }: { user: Account }) {
     {(params.get('google') === 'failed' || link.isError) && <p role="alert">{t('account.googleLinkFailed')}</p>}
     <a className="account-button secondary" href="/api/me/export" download>{t('account.export')}</a>
     <button className="account-button danger" type="button" onClick={() => dialog.current?.showModal()}>{t('account.delete')}</button>
-    <dialog ref={dialog} className="account-dialog" aria-labelledby="delete-title" aria-describedby="delete-details"
+    <dialog ref={dialog} className="account-dialog glass glass-strong" aria-labelledby="delete-title" aria-describedby="delete-details"
       onClose={() => {
         dialog.current?.querySelector('form')?.reset();
         remove.reset();

@@ -1,3 +1,5 @@
+import { Navigation } from 'lucide-react';
+import { PlaceIcon } from './PlaceIcon';
 import { useTranslation } from 'react-i18next';
 import type { PlaceDetails } from '../places';
 
@@ -9,7 +11,7 @@ export function PlaceCard({ place, favoriteAction }: { place: PlaceDetails; favo
   return (
     <article className="place-card">
       <div className="place-card-title">
-        <span className={`kind-mark kind-${place.kind}`} aria-hidden="true" />
+        <PlaceIcon kind={place.kind} />
         <div>
           <h3>{place.name}</h3>
           <p>{[t(`kinds.${place.kind}`), place.municipalityName || place.municipalityCode].filter(Boolean).join(' · ')}</p>
@@ -31,7 +33,7 @@ export function PlaceCard({ place, favoriteAction }: { place: PlaceDetails; favo
           {group.source !== place.source && <small className="source-note">{group.attribution} ({group.license})</small>}
         </section>
       ))}
-      <a className="directions" href={place.directionsUrl} target="_blank" rel="noopener noreferrer">{t('directions')}</a>
+      <a className="directions" href={place.directionsUrl} target="_blank" rel="noopener noreferrer"><Navigation size={17} aria-hidden="true" />{t('directions')}</a>
       <small className="source-note">{place.sourceAttribution} ({place.sourceLicense})</small>
     </article>
   );
