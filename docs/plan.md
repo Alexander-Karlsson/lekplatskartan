@@ -658,7 +658,16 @@ Tidsuppskattning (kvällar/dagar, inkl. granskning) gäller för dig som studera
 
 Lighthouse CI kör mobilprofilen tre gånger per sida för kartan, Plaskdammen och inloggningen. Mediankörningen ska nå minst 0,95 i tillgänglighet på varje sida. Prestandamålet är 0,90. Under målet fallerar inloggningens kontroll, medan kartan och Plaskdammen ger en varning. Kartvyerna använder programvarurenderad WebGL i headless Chromium och hämtar kartrutor från OpenFreeMap, vilket gör mätningen beroende av körmiljön och det externa nätverket. HTML- och JSON-rapporter publiceras som CI-artefakten `lighthouse-report`.
 
-I den lokala körningen av produktionsbygget gav Lighthouse CI 0,46 i prestanda för både kartan och Plaskdammen och 0,96 för inloggningen. Alla tre fick 1,00 i tillgänglighet. Kartvyerna låg på 0,46–0,47 över de tre mätningarna per sida. Med komprimerade statiska byggfiler sjönk inloggningens LCP från 4,1 till 2,8 sekunder.
+Platslistan och platskortet kan visas innan MapLibre laddas. Kartan startar automatiskt efter första målningen när huvudtråden har ledig tid. När koordinaterna finns vid kartstart öppnas ett direktbesök på en plats i rätt zoomläge, vilket undviker flygningen från pilotområdet.
+
+Lokala mobilmätningar av produktionsbygget med E2E-databasen, före och efter ändringen. Tabellen visar den representativa körningen som Lighthouse CI väljer med `median-run` bland tre mätningar per sida.
+
+| Sida | Prestanda | FCP | LCP | TBT |
+|---|---:|---:|---:|---:|
+| Kartan | 0,46 → 0,64 | 0,76 → 0,75 s | 7,25 → 3,40 s | 3 960 → 1 799 ms |
+| Plaskdammen | 0,46 → 0,64 | 0,75 → 0,75 s | 6,64 → 3,41 s | 8 190 → 1 738 ms |
+
+Alla tre sidor fick 1,00 i tillgänglighet och inloggningen fick 0,96 i prestanda. Plaskdammens direkta kartstart minskade antalet anrop för vektorrutor från 32–34 till 6. De längsta uppgifterna på huvudtråden var fortfarande kopplade till MapLibre (0,83–1,14 s) under programvarurenderingen. Prestandakontrollerna för kartan och platsvyn ligger kvar på varningsnivå.
 
 Lighthouse 12 tog bort PWA-kategorin. Playwright kontrollerar manifest, ikoner och aktiv service worker samt att en visad favorit och dess platsuppgifter går att öppna offline i båda webbläsarprojekten. [Chrome om PWA-kategorin](https://developer.chrome.com/blog/update-install-criteria)
 

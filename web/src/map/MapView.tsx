@@ -52,9 +52,14 @@ export function MapView({ ref, initialBounds, features, selectedId, target, mobi
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const basemap = basemaps[theme];
   const [initialBasemap] = useState(basemap);
+  const [initialTarget] = useState(target);
   const appliedStyle = useRef(initialBasemap.style);
   const [west, south, east, north] = initialBounds;
-  const initialViewState = {
+  const initialViewState = initialTarget ? {
+    longitude: initialTarget.position[0],
+    latitude: initialTarget.position[1],
+    zoom: initialTarget.zoom,
+  } : {
     bounds: [[west, south], [east, north]] as [Position, Position],
     fitBoundsOptions: { padding: compact ? 24 : mobile
       ? { top: 150, right: 44, bottom: 166, left: 28 }
@@ -81,9 +86,9 @@ export function MapView({ ref, initialBounds, features, selectedId, target, mobi
     const { clientHeight } = map.getContainer();
     const offset: Position = mobile ? [0, -Math.round(clientHeight * 0.16)] : [176, 12];
     const options = { center: target.position, zoom: target.zoom, offset };
-    if (reducedMotion) map.easeTo({ ...options, duration: 0 });
+    if (reducedMotion || target === initialTarget) map.easeTo({ ...options, duration: 0 });
     else map.flyTo(options);
-  }, [target, loaded, map, mobile, reducedMotion]);
+  }, [target, initialTarget, loaded, map, mobile, reducedMotion]);
 
   function reportViewport(instance: LibreMap) {
     const bounds = instance.getBounds();
@@ -111,6 +116,8 @@ export function MapView({ ref, initialBounds, features, selectedId, target, mobi
           initialViewState={initialViewState}
           mapStyle={initialBasemap.style}
           transformStyle={initialBasemap.transformStyle}
+          pixelRatio={mobile ? Math.min(window.devicePixelRatio, 1.5) : undefined}
+          {...(mobile || reducedMotion ? { fadeDuration: 0 } : {})}
           attributionControl={false}
           locale={t('mapControls', { returnObjects: true })}
           interactiveLayerIds={['place-clusters', 'place-pins']}
