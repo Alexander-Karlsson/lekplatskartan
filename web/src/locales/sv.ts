@@ -1,6 +1,8 @@
+import { communitySv } from './communitySv';
 import { accountsSv } from './accountsSv';
 
 export const sv = {
+  community: communitySv,
   account: accountsSv,
   title: 'Lekplatskartan',
   search: 'Sök lekplats eller ort – kommer snart',

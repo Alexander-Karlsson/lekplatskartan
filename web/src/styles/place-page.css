@@ -1,0 +1,51 @@
+.place-card-actions,
+.municipality-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.municipality-page {
+  min-height: 100dvh;
+  padding: calc(var(--edge-top) + var(--bar-height) + 22px) var(--edge-right) var(--edge-bottom) var(--edge-left);
+  background:
+    radial-gradient(ellipse at 10% 12%, var(--account-glow), transparent 58%),
+    radial-gradient(ellipse at 90% 62%, var(--account-glow-secondary), transparent 65%),
+    var(--color-bg);
+}
+
+.municipality-main {
+  width: min(100%, 940px);
+  margin-inline: auto;
+}
+
+.municipality-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  align-items: start;
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.municipality-results .municipality-section:last-child { grid-column: 1 / -1; }
+
+.municipality-section {
+  padding: clamp(12px, 3vw, 23px);
+  border-radius: var(--radius-panel);
+}
+
+.municipality-section h1,
+.municipality-section h2 {
+  margin: 4px 0 8px;
+  line-height: 1.2;
+}
+
+.municipality-section h2 { font-size: var(--text-xl); }
+
+.municipality-section a { text-decoration: none; }
+
+.municipality-section .place-button {
+  overflow-wrap: anywhere;
+  color: var(--color-ink);
+}

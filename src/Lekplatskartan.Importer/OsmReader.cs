@@ -20,7 +20,7 @@ public static class OsmReader
     private static readonly HashSet<string> FactKeys = new(StringComparer.Ordinal)
     {
         "name", "operator", "access", "surface", "wheelchair", "lit", "fee", "opening_hours", "website",
-        "description", "min_age", "max_age", "barrier", "fenced", "playground", "shade", "toilets", "covered", "check_date"
+        "description", "min_age", "max_age", "barrier", "fenced", "playground", "shade", "toilets", "bench", "covered", "check_date"
     };
 
     public static PlaceKind? Kind(TagsCollectionBase tags)

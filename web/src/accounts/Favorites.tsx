@@ -22,7 +22,7 @@ function FavoriteList({ userId }: { userId: string }) {
   if (favorites.isError) return <p role="alert">{t('account.error')}</p>;
   return favorites.data.length ? <ul className="account-favorites">
     {favorites.data.map(place => <li key={place.id}>
-      <Link to={`/?${new URLSearchParams({ place: place.id })}`}>
+      <Link to={place.url ?? `/?${new URLSearchParams({ place: place.id })}`}>
         <strong>{place.name}</strong>
         <span>{[t(`kinds.${place.kind}`), place.municipality || place.municipalityCode].filter(Boolean).join(' · ')}</span>
       </Link>

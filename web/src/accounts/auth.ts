@@ -14,6 +14,7 @@ export interface Account {
 }
 
 export interface Favorite {
+  url?: string;
   id: string;
   slug: string;
   name: string;
@@ -44,9 +45,13 @@ export function useAuth() {
     retry: false,
   });
   async function setUser(user: Account | null) {
+    const queryUserId = query.data?.id;
     await queryClient.cancelQueries({ queryKey: accountKey });
     queryClient.setQueryData(accountKey, user);
-    if (!user || query.data?.id !== user.id) queryClient.removeQueries({ queryKey: ['favorites'] });
+    if (!user || query.data?.id !== user.id) {
+      queryClient.removeQueries({ queryKey: ['favorites'] });
+      queryClient.removeQueries({ queryKey: ['place'], predicate: query => query.queryKey[3] === queryUserId });
+    }
   }
   return { user: query.data, isPending: query.isPending, isError: query.isError, setUser };
 }

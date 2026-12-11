@@ -17,6 +17,7 @@ public sealed class PlaceSourceFact
 
 public sealed class Municipality
 {
+    public string Slug { get; private set; } = null!;
     public required string Code { get; set; }
     public required string Name { get; set; }
     public required MultiPolygon Geometry { get; set; }

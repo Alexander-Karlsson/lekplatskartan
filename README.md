@@ -50,6 +50,8 @@ docker compose up --build
 
 Öppna [localhost:8080](http://localhost:8080). Compose väntar tills PostGIS är tillgängligt. API:t tillämpar sedan migrationerna genom `Database__MigrateOnStartup=true`.
 
+Databastjänsten `db` har `platform: linux/amd64` eftersom avbilden `postgis/postgis:17-3.5` saknar arm64-variant. På Mac med Apple Silicon körs den därför via emulering (Rosetta i Docker Desktop).
+
 ### API och Vite lokalt med PostGIS i Docker
 
 Installera .NET 10 SDK och Node 24. Om SDK:n ligger i `~/.dotnet`, lägg den på din sökväg.
@@ -247,6 +249,26 @@ kill "$api_pid" "$google_api_pid"
 
 E-postflödet använder bekräftelselänken från testkatalogen. Testvärden på port 5081 kör samma API och simulerar Googles HTTP-svar i testmiljön. Playwright går igenom Googles inloggningsknapp, callback, registrering och förnyad inloggning. Ett test med ett riktigt Google-konto kräver en OAuth-klient från stegen ovan.
 
+## Taggar, betyg och recensioner
+
+Kartans filter kan kombineras, till exempel `tags=fenced,toilet,shade,swings,age_0_2&minRating=4`. En plats måste matcha varje vald tagg. En bekräftad användartagg eller en tydlig OSM-uppgift kan ge en träff. Platskortet visar uppgifterna på varsin rad, **Enligt OSM** och **Enligt användare**.
+
+Varje konto har högst en röst per tagg och plats och en recension per plats. Konsensus blir **ja** när minst två röstar ja och ja-rösterna utgör minst 70 procent av alla ja- och nej-röster. Samma regel gäller för **nej**. Konsensus blir blandad när det finns röster och ingen sida når gränsen. Utan röster saknas konsensus. I ”7 av 8 bekräftar” räknas bara ja- och nej-röster in i nämnaren. Betyget beräknas från publicerade recensioner.
+
+Sammanställningen uppdateras i samma transaktion som rösten eller recensionen. Ett bakgrundsjobb räknar om den var tionde minut. Intervallet styrs med `Aggregation__IntervalMinutes`. Kör importörens `aggregate` för en manuell omräkning.
+
+Kör följande mot den lokala utvecklingsdatabasen efter pilotimporten. Kommandot kör eventuella migrationer och lägger till bidrag från fiktiva demokonton på upp till 16 pilotplatser.
+
+```sh
+dotnet run --project src/Lekplatskartan.Importer -- seed-demo --users 8
+```
+
+## SEO
+
+Platser har adressen `/lekplats/{kommun-slug}/{plats-slug}` och kommunsidor har adressen `/lekplatser/{kommun-slug}`. När API:t serverar den byggda webbappen får startsidan, plats- och kommunsidorna egen titel, beskrivning, canonical, Open Graph, Twitter-metadata och JSON-LD. Okända plats- och kommunsidor svarar med HTTP 404 och `noindex`. Under utveckling med Vite uppdateras sidtiteln i webbläsaren.
+
+Ange den publika adressen i `Site:BaseUrl` eller miljövariabeln `Site__BaseUrl`, till exempel `https://lekplatskartan.example`. Standardvärdet är `http://localhost:8080`. `/sitemap.xml` listar startsidan, kommunerna och aktiva platser. När listan överskrider 50 000 adresser länkar den till delkartor. `/robots.txt` länkar till webbplatskartan och undantar API- och kontosidor.
+
 ## Projektstruktur
 
 ```text
@@ -269,7 +291,7 @@ docker-compose.yml
 - [x] PR 1 · Skelett, CI och karta
 - [x] PR 2 · Dataimport och geo-API
 - [x] PR 3 · Konton, roller och favoriter
-- [ ] PR 4 · Taggar, betyg, recensioner och SEO-sidor
+- [x] PR 4 · Taggar, betyg, recensioner och SEO-sidor
 - [ ] PR 5 · Foton
 - [ ] PR 6 · Nya platser, rättelser, rapporter och moderering
 - [ ] PR 7 · PWA, tillgänglighet och prestanda

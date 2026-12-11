@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Json;
 using Lekplatskartan.Api.Accounts;
+using Lekplatskartan.Api.Community;
 using Lekplatskartan.Api.Data;
 using Lekplatskartan.Domain;
 using Microsoft.AspNetCore.Authentication;
@@ -19,7 +20,7 @@ using NetTopologySuite.Geometries;
 
 namespace Lekplatskartan.Api.Tests;
 
-public sealed class AccountTests(PostgisFixture postgis) : IClassFixture<PostgisFixture>
+public sealed partial class AccountTests(PostgisFixture postgis) : IClassFixture<PostgisFixture>
 {
     private const string Password = "Lekplats!2026";
     private const string CsrfHeader = "X-XSRF-TOKEN";
@@ -161,7 +162,7 @@ public sealed class AccountTests(PostgisFixture postgis) : IClassFixture<Postgis
     }
 
     [DockerFact]
-    public async Task Favorites_are_idempotent_exported_and_deleted_with_all_identity_rows()
+    public async Task Favorites_and_contributions_are_exported_and_deleted_with_all_identity_rows()
     {
         await using var app = await Start();
         using var client = Client(app);
@@ -205,12 +206,28 @@ public sealed class AccountTests(PostgisFixture postgis) : IClassFixture<Postgis
         using var addBack = await Mutate(client, HttpMethod.Put, route, token: token);
         Assert.Equal(HttpStatusCode.NoContent, addBack.StatusCode);
 
+        using var vote = await Mutate(client, HttpMethod.Put, $"/api/places/{active.Id}/tag-votes/fenced", new { value = "yes" });
+        Assert.Equal(HttpStatusCode.OK, vote.StatusCode);
+        using var review = await Mutate(client, HttpMethod.Post, $"/api/places/{active.Id}/reviews",
+            new { rating = 5, text = "En personlig recension", visitedOn = "2024-06-08", childAgeGroup = "2_4" });
+        Assert.Equal(HttpStatusCode.Created, review.StatusCode);
+
         using var export = await client.GetAsync("/api/me/export", Ct);
         Assert.Contains("attachment", export.Content.Headers.ContentDisposition?.ToString());
         var data = await Json(export);
         Assert.Equal(email, data.GetProperty("profile").GetProperty("email").GetString());
         Assert.Equal("Google", data.GetProperty("profile").GetProperty("externalLogins")[0].GetProperty("provider").GetString());
         Assert.Equal(active.Id, data.GetProperty("favorites")[0].GetProperty("placeId").GetGuid());
+        var exportedVote = Assert.Single(data.GetProperty("tagVotes").EnumerateArray());
+        Assert.Equal(active.Id, exportedVote.GetProperty("placeId").GetGuid());
+        Assert.Equal("fenced", exportedVote.GetProperty("tagKey").GetString());
+        Assert.Equal("yes", exportedVote.GetProperty("value").GetString());
+        var exportedReview = Assert.Single(data.GetProperty("reviews").EnumerateArray());
+        Assert.Equal(active.Id, exportedReview.GetProperty("placeId").GetGuid());
+        Assert.Equal(5, exportedReview.GetProperty("rating").GetInt32());
+        Assert.Equal("En personlig recension", exportedReview.GetProperty("text").GetString());
+        Assert.Equal("2024-06-08", exportedReview.GetProperty("visitedOn").GetString());
+        Assert.Equal("2_4", exportedReview.GetProperty("childAgeGroup").GetString());
         Assert.DoesNotContain("personal-token", data.GetRawText());
         Assert.DoesNotContain("passwordHash", data.GetRawText());
 
@@ -227,7 +244,13 @@ public sealed class AccountTests(PostgisFixture postgis) : IClassFixture<Postgis
         Assert.False(await db.UserTokens.AnyAsync(t => t.UserId == id, Ct));
         Assert.False(await db.UserClaims.AnyAsync(c => c.UserId == id, Ct));
         Assert.False(await db.UserRoles.AnyAsync(r => r.UserId == id, Ct));
+        Assert.False(await db.TagVotes.AnyAsync(v => v.UserId == id, Ct));
+        Assert.False(await db.Reviews.AnyAsync(r => r.UserId == id, Ct));
         Assert.True(await db.Places.AnyAsync(p => p.Id == active.Id, Ct));
+        var aggregate = await db.PlaceAggregates.SingleAsync(a => a.PlaceId == active.Id, Ct);
+        Assert.Equal(0, aggregate.RatingCount);
+        Assert.Null(aggregate.RatingAvg);
+        Assert.Empty(Aggregation.Read(aggregate.TagConsensus));
     }
 
     [Fact]

@@ -11,7 +11,7 @@ export function AccountNavigation() {
   const { user, isPending, setUser } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const loginUrl = ['/', '/profil', '/favoriter'].includes(location.pathname)
+  const loginUrl = ['/', '/profil', '/favoriter'].includes(location.pathname) || location.pathname.startsWith('/lekplats/')
     ? withReturnUrl('/logga-in', location.pathname + location.search) : '/logga-in';
   const logout = useMutation({
     mutationFn: () => mutate('/api/auth/logout', 'POST'),

@@ -5,3 +5,6 @@
 @import './styles/sheet.css';
 @import './styles/map.css';
 @import './accounts/accounts.css';
+@import './styles/tags.css';
+@import './styles/reviews.css';
+@import './styles/place-page.css';

@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using Lekplatskartan.Api.Community;
 using Lekplatskartan.Api.Data;
 using Lekplatskartan.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -19,10 +21,11 @@ public static class PlaceEndpoints
         app.MapGet("/api/places/nearby", Nearby);
         app.MapGet("/api/places/{idOrSlug}", Details);
         app.MapGet("/api/municipalities", Municipalities);
+        app.MapGet("/api/municipalities/{slug}", PlaceCatalog.MunicipalityDetails);
     }
 
     private static async Task<IResult> InBounds(AppDbContext db, string? bbox, string? kinds, string? facts,
-        string? limit, string? zoom, CancellationToken ct)
+        string? limit, string? zoom, string? tags, string? minRating, CancellationToken ct)
     {
         if (!TryBounds(bbox, out var bounds))
         {
@@ -41,23 +44,28 @@ public static class PlaceEndpoints
             return Invalid("filters", "Okänd platstyp eller källuppgift.");
         }
 
+        if (!TryCommunityFilters(tags, minRating, out var selectedTags, out var rating))
+        {
+            return Invalid("filters", "Ange giltiga taggar och en betygsgräns mellan 1 och 5.");
+        }
+
         // Cast to planar WGS84 geometry to support rectangular bounds across wide views.
         // AddImport creates a matching expression GiST index.
         var spatial = db.Places.FromSql($"""
             SELECT * FROM places
             WHERE location::geometry && ST_MakeEnvelope({bounds.MinLon}, {bounds.MinLat}, {bounds.MaxLon}, {bounds.MaxLat}, 4326)
             """);
-        var rows = await Filter(spatial, selectedKinds, selectedFacts).OrderBy(place => place.Id)
-            .Select(p => new PlacePoint(p.Id, p.Slug, p.Name, p.Kind, p.MunicipalityCode, p.Source, p.Location))
-            .Take(count + 1).ToListAsync(ct);
-        var features = rows.Take(count).Select(p => new PlaceFeature("Feature", p.Id,
-            new PointGeometry("Point", [p.Location.X, p.Location.Y]),
-            new PlaceProperties(p.Id, p.Slug, p.Name, Wire(p.Kind), p.MunicipalityCode, Wire(p.Source))));
+        var rows = await ListPlaces(db, spatial, selectedKinds, selectedFacts, selectedTags, rating)
+            .OrderBy(p => p.Id).Take(count + 1).ToListAsync(ct);
+        var visible = rows.Take(count).ToArray();
+        var osm = await MatchedFacts(db, visible, selectedTags, ct);
+        var features = visible.Select(p => new PlaceFeature("Feature", p.Id,
+            new PointGeometry("Point", [p.Location.X, p.Location.Y]), Properties(p, selectedTags, osm[p.Id])));
         return Results.Ok(new PlaceCollection("FeatureCollection", features, rows.Count > count));
     }
 
     private static async Task<IResult> Nearby(AppDbContext db, string? lat, string? lon, string? radius,
-        string? limit, string? kinds, string? facts, CancellationToken ct)
+        string? limit, string? kinds, string? facts, string? tags, string? minRating, CancellationToken ct)
     {
         if (!TryNearby(lat, lon, radius, out var location, out var meters))
         {
@@ -72,74 +80,113 @@ public static class PlaceEndpoints
             return Invalid("filters", "Okänd platstyp eller källuppgift.");
         }
 
-        var rows = await Filter(db.Places, selectedKinds, selectedFacts)
-            .Where(p => p.Location.IsWithinDistance(location, meters))
-            .Select(p => new
+        if (!TryCommunityFilters(tags, minRating, out var selectedTags, out var rating))
+        {
+            return Invalid("filters", "Ange giltiga taggar och en betygsgräns mellan 1 och 5.");
+        }
+
+        var rows = await ListPlaces(db, db.Places.Where(p => p.Location.IsWithinDistance(location, meters)),
+            selectedKinds, selectedFacts, selectedTags, rating)
+            .OrderBy(p => p.Location.Distance(location)).ThenBy(p => p.Id).Take(count)
+            .Select(p => new { Place = p, Distance = p.Location.Distance(location) }).ToListAsync(ct);
+        var osm = await MatchedFacts(db, rows.Select(row => row.Place), selectedTags, ct);
+        return Results.Ok(rows.Select(row =>
+        {
+            var p = row.Place;
+            var properties = Properties(p, selectedTags, osm[p.Id]);
+            return new
             {
-                p.Id,
-                p.Slug,
-                p.Name,
-                p.Kind,
-                p.MunicipalityCode,
-                p.Source,
-                p.Location,
-                Distance = p.Location.Distance(location)
-            })
-            .OrderBy(p => p.Distance).ThenBy(p => p.Id).Take(count).ToListAsync(ct);
-        return Results.Ok(rows.Select(p => new NearbyPlace(p.Id, p.Slug, p.Name, Wire(p.Kind),
-            p.MunicipalityCode, Wire(p.Source), p.Location.Y, p.Location.X, p.Distance)));
+                properties.Id,
+                properties.Slug,
+                properties.Name,
+                properties.Kind,
+                properties.MunicipalityCode,
+                properties.Source,
+                properties.MunicipalitySlug,
+                properties.TagMatches,
+                rating_avg = properties.RatingAvg,
+                rating_count = properties.RatingCount,
+                lat = p.Location.Y,
+                lon = p.Location.X,
+                distanceMeters = row.Distance
+            };
+        }));
     }
 
-    private static async Task<IResult> Details(AppDbContext db, string idOrSlug, CancellationToken ct)
+    private static async Task<IResult> Details(AppDbContext db, HttpContext ctx, string idOrSlug,
+        string? municipality, CancellationToken ct)
     {
-        var query = db.Places.AsNoTracking().Where(p => p.Status == PlaceStatus.Active);
+        ctx.Response.Headers.CacheControl = "private, no-store";
+        var query = PlaceCatalog.ActivePlaces(db);
         query = Guid.TryParse(idOrSlug, out var id)
-            ? query.Where(p => p.Id == id || p.Slug == idOrSlug).OrderByDescending(p => p.Id == id)
-            : query.Where(p => p.Slug == idOrSlug);
-        var place = await query.Select(p => new
-        {
-            p.Id,
-            p.Slug,
-            p.Name,
-            p.Kind,
-            p.Location,
-            p.MunicipalityCode,
-            p.AddressText,
-            p.Source,
-            p.SourceRef,
-            p.SourceLicense,
-            p.SourceAttribution,
-            p.SourceImportedAt,
-            MunicipalityName = db.Municipalities.Where(m => m.Code == p.MunicipalityCode).Select(m => m.Name).FirstOrDefault()
-        }).FirstOrDefaultAsync(ct);
+            ? query.Where(p => p.Place.Id == id || p.Place.Slug == idOrSlug).OrderByDescending(p => p.Place.Id == id)
+            : query.Where(p => p.Place.Slug == idOrSlug);
+        var place = await query.FirstOrDefaultAsync(ct);
 
         if (place is null)
         {
             return Results.NotFound();
         }
 
-        var facts = await db.PlaceSourceFacts.AsNoTracking().Where(f => f.PlaceId == place.Id)
-            .OrderBy(f => f.Source).ThenBy(f => f.SourceRef).ThenBy(f => f.Key)
-            .Select(f => new { f.Source, f.SourceRef, f.License, f.Attribution, f.ImportedAt, f.Key, f.Value })
-            .ToListAsync(ct);
+        var p = place.Place;
+        var municipalitySlug = PlaceCatalog.MunicipalitySlug(place.Municipality?.Slug, p.MunicipalityCode);
+        if (municipality is not null && (municipality != municipalitySlug || idOrSlug != p.Slug))
+        {
+            return Results.NotFound();
+        }
+
+        var facts = await db.PlaceSourceFacts.AsNoTracking().Where(f => f.PlaceId == p.Id)
+            .OrderBy(f => f.Source).ThenBy(f => f.SourceRef).ThenBy(f => f.Key).ToListAsync(ct);
         var groups = facts.GroupBy(f => new { f.Source, f.SourceRef, f.License, f.Attribution })
             .Select(group => new FactGroup(group.Key.Source, group.Key.SourceRef, group.Key.License,
                 group.Key.Attribution, group.Max(f => f.ImportedAt),
                 group.Select(f => new FactValue(f.Key, f.Value, f.ImportedAt))));
-        var directions = FormattableString.Invariant(
-            $"https://www.google.com/maps/dir/?api=1&destination={place.Location.Y},{place.Location.X}");
-        return Results.Ok(new PlaceDetails(place.Id, place.Slug, place.Name, Wire(place.Kind),
-            place.Location.Y, place.Location.X, place.MunicipalityCode, place.MunicipalityName, place.AddressText,
-            Wire(place.Source), place.SourceRef, place.SourceLicense, place.SourceAttribution, place.SourceImportedAt,
-            directions, groups));
+        var osm = TagTaxonomy.SourceFacts(facts);
+        var consensus = Aggregation.Read(place.Aggregate?.TagConsensus);
+        var userId = CommunityEndpoints.UserId(ctx);
+
+        return Results.Ok(new
+        {
+            p.Id,
+            p.Slug,
+            p.Name,
+            kind = Wire(p.Kind),
+            lat = p.Location.Y,
+            lon = p.Location.X,
+            p.MunicipalityCode,
+            municipalitySlug,
+            municipalityName = place.Municipality?.Name,
+            p.AddressText,
+            source = Wire(p.Source),
+            p.SourceRef,
+            p.SourceLicense,
+            p.SourceAttribution,
+            p.SourceImportedAt,
+            url = PlaceCatalog.PlacePath(municipalitySlug, p.Slug),
+            directionsUrl = FormattableString.Invariant(
+                $"https://www.google.com/maps/dir/?api=1&destination={p.Location.Y},{p.Location.X}"),
+            facts = groups,
+            tags = TagTaxonomy.All.Select(t => new TagRow(t.Key, t.LabelSv, t.Group, TagTaxonomy.OsmValue(t.Key, osm),
+                Aggregation.ForTag(consensus, t.Key))),
+            rating_avg = place.Aggregate?.RatingAvg,
+            rating_count = place.Aggregate?.RatingCount ?? 0,
+            myVotes = userId == Guid.Empty ? null : await CommunityEndpoints.OwnVotes(db, p.Id, userId, ct),
+            myReview = userId == Guid.Empty ? null : await CommunityEndpoints.OwnReview(db, p.Id, userId, ct)
+        });
     }
 
     private static async Task<IResult> Municipalities(AppDbContext db, CancellationToken ct) =>
-        Results.Ok(await db.Municipalities.AsNoTracking().OrderBy(m => m.Name)
-            .Select(m => new MunicipalitySummary(m.Code, m.Name,
-                db.Places.Count(p => p.MunicipalityCode == m.Code && p.Status == PlaceStatus.Active))).ToListAsync(ct));
+        Results.Ok(await PlaceCatalog.MunicipalityRoutes(db).OrderBy(m => m.Name)
+            .Select(m => new
+            {
+                m.Code,
+                m.Name,
+                m.Slug,
+                placeCount = db.Places.Count(p => p.MunicipalityCode == m.Code && p.Status == PlaceStatus.Active)
+            }).ToListAsync(ct));
 
-    private static IQueryable<Place> Filter(IQueryable<Place> query, PlaceKind[] kinds, string[] facts)
+    private static IQueryable<PlacePoint> ListPlaces(AppDbContext db, IQueryable<Place> query, PlaceKind[] kinds,
+        string[] facts, string[] tags, decimal? rating)
     {
         query = query.AsNoTracking().Where(p => p.Status == PlaceStatus.Active);
         if (kinds.Length > 0)
@@ -150,7 +197,87 @@ public static class PlaceEndpoints
         {
             query = query.Where(p => p.Facts.Any(f => f.Source == "osm" && f.Key == fact && f.Value == "yes"));
         }
-        return query;
+
+        var scored = from p in query
+                     join a in db.PlaceAggregates on p.Id equals a.PlaceId into aggregates
+                     from a in aggregates.DefaultIfEmpty()
+                     select new { Place = p, Aggregate = a };
+        if (rating is { } threshold)
+        {
+            scored = scored.Where(row => row.Aggregate!.RatingCount > 0 && row.Aggregate.RatingAvg >= threshold);
+        }
+        foreach (var tag in tags)
+        {
+            var (yes, no) = TagTaxonomy.OsmFacts(tag);
+            var expected = JsonSerializer.Serialize(new Dictionary<string, object> { [tag] = new { consensus = "yes" } });
+            scored = yes.Length == 0
+                ? scored.Where(row => EF.Functions.JsonContains(row.Aggregate!.TagConsensus, expected))
+                : scored.Where(row => EF.Functions.JsonContains(row.Aggregate!.TagConsensus, expected) ||
+                    (row.Place.Facts.Any(f => f.Source == "osm" && yes.Contains(f.Key + "=" + f.Value)) &&
+                     !row.Place.Facts.Any(f => f.Source == "osm" && no.Contains(f.Key + "=" + f.Value))));
+        }
+        var includeConsensus = tags.Length > 0;
+        return from row in scored
+               join m in PlaceCatalog.MunicipalityRoutes(db) on row.Place.MunicipalityCode equals m.Code into municipalities
+               from m in municipalities.DefaultIfEmpty()
+               select new PlacePoint
+               {
+                   Id = row.Place.Id,
+                   Slug = row.Place.Slug,
+                   Name = row.Place.Name,
+                   Kind = row.Place.Kind,
+                   MunicipalityCode = row.Place.MunicipalityCode,
+                   MunicipalitySlug = m!.Slug,
+                   Source = row.Place.Source,
+                   Location = row.Place.Location,
+                   RatingAvg = row.Aggregate!.RatingAvg,
+                   RatingCount = row.Aggregate == null ? 0 : row.Aggregate.RatingCount,
+                   TagConsensus = includeConsensus ? row.Aggregate!.TagConsensus : null
+               };
+    }
+
+    private static async Task<ILookup<Guid, string>> MatchedFacts(AppDbContext db, IEnumerable<PlacePoint> places,
+        string[] tags, CancellationToken ct)
+    {
+        var keys = tags.SelectMany(tag =>
+        {
+            var (yes, no) = TagTaxonomy.OsmFacts(tag);
+            return yes.Concat(no).Select(rule => rule.Split('=')[0]);
+        }).Distinct().ToArray();
+        var ids = places.Select(p => p.Id).ToArray();
+        if (keys.Length == 0 || ids.Length == 0)
+        {
+            return Array.Empty<Guid>().ToLookup(id => id, _ => "");
+        }
+        var rows = await db.PlaceSourceFacts.AsNoTracking().Where(f => ids.Contains(f.PlaceId) && f.Source == "osm" && keys.Contains(f.Key))
+            .Select(f => new { f.PlaceId, Fact = f.Key + "=" + f.Value }).ToListAsync(ct);
+        return rows.ToLookup(f => f.PlaceId, f => f.Fact);
+    }
+
+    private static PlaceProperties Properties(PlacePoint p, string[] tags, IEnumerable<string> facts)
+    {
+        var osm = facts.ToHashSet(StringComparer.Ordinal);
+        var consensus = tags.Length == 0 ? [] : Aggregation.Read(p.TagConsensus);
+        var matches = tags.ToDictionary(tag => tag,
+            tag => new TagMatch(TagTaxonomy.OsmValue(tag, osm) == "yes", Aggregation.ForTag(consensus, tag).Outcome == "yes"));
+        return new(p.Id, p.Slug, p.Name, Wire(p.Kind), p.MunicipalityCode, Wire(p.Source),
+            PlaceCatalog.MunicipalitySlug(p.MunicipalitySlug, p.MunicipalityCode), p.RatingAvg, p.RatingCount, matches);
+    }
+
+    private static bool TryCommunityFilters(string? tags, string? minRating, out string[] selectedTags, out decimal? rating)
+    {
+        selectedTags = Split(tags);
+        rating = null;
+        if (minRating is not null)
+        {
+            if (!decimal.TryParse(minRating, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var parsed) ||
+                parsed is < 1 or > 5)
+            {
+                return false;
+            }
+            rating = parsed;
+        }
+        return selectedTags.All(TagTaxonomy.Contains);
     }
 
     private static bool TryFilters(string? kinds, string? facts, out PlaceKind[] selectedKinds, out string[] selectedFacts)
@@ -213,25 +340,34 @@ public static class PlaceEndpoints
     private static IResult Invalid(string key, string message) =>
         Results.ValidationProblem(new Dictionary<string, string[]> { [key] = [message] });
 
-    private static string Wire<T>(T value) where T : struct, Enum =>
+    internal static string Wire<T>(T value) where T : struct, Enum =>
         JsonNamingPolicy.SnakeCaseLower.ConvertName(value.ToString());
 
     public readonly record struct Bounds(double MinLon, double MinLat, double MaxLon, double MaxLat);
 
-    private sealed record PlacePoint(Guid Id, string Slug, string Name, PlaceKind Kind, string MunicipalityCode,
-        PlaceSource Source, Point Location);
+    private sealed class PlacePoint
+    {
+        public Guid Id { get; init; }
+        public required string Slug { get; init; }
+        public required string Name { get; init; }
+        public PlaceKind Kind { get; init; }
+        public required string MunicipalityCode { get; init; }
+        public string? MunicipalitySlug { get; init; }
+        public PlaceSource Source { get; init; }
+        public required Point Location { get; init; }
+        public decimal? RatingAvg { get; init; }
+        public int RatingCount { get; init; }
+        public string? TagConsensus { get; init; }
+    }
+
     private sealed record PlaceCollection(string Type, IEnumerable<PlaceFeature> Features, bool Truncated);
     private sealed record PlaceFeature(string Type, Guid Id, PointGeometry Geometry, PlaceProperties Properties);
     private sealed record PointGeometry(string Type, double[] Coordinates);
-    private sealed record PlaceProperties(Guid Id, string Slug, string Name, string Kind, string MunicipalityCode, string Source);
-    private sealed record NearbyPlace(Guid Id, string Slug, string Name, string Kind, string MunicipalityCode, string Source,
-        double Lat, double Lon, double DistanceMeters);
+    private sealed record PlaceProperties(Guid Id, string Slug, string Name, string Kind, string MunicipalityCode, string Source,
+        string MunicipalitySlug, [property: JsonPropertyName("rating_avg")] decimal? RatingAvg,
+        [property: JsonPropertyName("rating_count")] int RatingCount, IReadOnlyDictionary<string, TagMatch> TagMatches);
+    private sealed record TagMatch(bool Osm, bool Users);
     private sealed record FactValue(string Key, string Value, DateTimeOffset ImportedAt);
     private sealed record FactGroup(string Source, string SourceRef, string License, string Attribution,
         DateTimeOffset ImportedAt, IEnumerable<FactValue> Values);
-    private sealed record PlaceDetails(Guid Id, string Slug, string Name, string Kind, double Lat, double Lon,
-        string MunicipalityCode, string? MunicipalityName, string? AddressText, string Source, string? SourceRef,
-        string SourceLicense, string SourceAttribution, DateTimeOffset? SourceImportedAt, string DirectionsUrl,
-        IEnumerable<FactGroup> Facts);
-    private sealed record MunicipalitySummary(string Code, string Name, int PlaceCount);
 }

@@ -1,17 +1,33 @@
 import { useQuery } from '@tanstack/react-query';
+import { api } from './accounts/api';
+import type { TagRow, Review, Rating } from './community/api';
 import type { Feature, FeatureCollection, Point } from 'geojson';
 
 export type Bounds = [number, number, number, number];
 export type Position = [number, number];
 export type Kind = 'playground' | 'indoor_play' | 'splash_pad' | 'activity';
 export type FactFilter = 'wheelchair' | 'lit';
-export interface Filters { kinds: Kind[]; facts: FactFilter[] }
-export interface Place {
+export interface Filters { kinds: Kind[]; facts: FactFilter[]; tags?: string[]; minRating?: number }
+export const noFilters: Filters = { kinds: [], facts: [] };
+
+export function readFilters(params: URLSearchParams): Filters {
+  const values = (key: string) => [...new Set((params.get(key) ?? '').split(',').map(value => value.trim()).filter(Boolean))];
+  const rating = Number(params.get('minRating'));
+  return {
+    kinds: values('kinds').filter((kind): kind is Kind => ['playground', 'indoor_play', 'splash_pad', 'activity'].includes(kind)),
+    facts: values('facts').filter((fact): fact is FactFilter => fact === 'wheelchair' || fact === 'lit'),
+    tags: values('tags'),
+    minRating: rating >= 1 && rating <= 5 ? rating : undefined,
+  };
+}
+export interface Place extends Partial<Rating> {
   id: string;
   slug: string;
   name: string;
   kind: Kind;
   municipalityCode: string;
+  municipalitySlug?: string;
+  tagMatches?: Record<string, { osm: boolean; users: boolean }>;
   source: string;
 }
 export type PlaceFeature = Feature<Point, Place>;
@@ -33,6 +49,10 @@ export type PlaceDetails = Place & {
   sourceAttribution: string;
   directionsUrl: string;
   facts: FactGroup[];
+  url?: string;
+  tags?: TagRow[];
+  myVotes?: Record<string, import('./community/api').VoteValue> | null;
+  myReview?: Review | null;
 };
 
 export const emptyPlaces: PlaceCollection = { type: 'FeatureCollection', features: [], truncated: false };
@@ -41,6 +61,8 @@ export function filterParams(filters: Filters) {
   const params = new URLSearchParams();
   if (filters.kinds.length) params.set('kinds', [...filters.kinds].sort().join(','));
   if (filters.facts.length) params.set('facts', [...filters.facts].sort().join(','));
+  if (filters.tags?.length) params.set('tags', [...filters.tags].sort().join(','));
+  if (filters.minRating) params.set('minRating', String(filters.minRating));
   return params;
 }
 
@@ -65,11 +87,12 @@ export function usePlaces(bounds: Bounds, filters: Filters) {
   });
 }
 
+export type MunicipalitySummary = { code: string; name: string; slug: string };
+
 export function useMunicipalities() {
   return useQuery({
     queryKey: ['municipalities'],
-    queryFn: ({ signal }) => get<{ code: string; name: string }[]>('/api/municipalities', signal),
-    select: entries => new Map(entries.map(({ code, name }) => [code, name])),
+    queryFn: ({ signal }) => get<MunicipalitySummary[]>('/api/municipalities', signal),
     staleTime: 60 * 60 * 1000,
   });
 }
@@ -88,10 +111,16 @@ export function useNearby(position: Position | null, filters: Filters) {
   });
 }
 
-export function usePlace(id: string | undefined) {
+export function placeUrl(place: Pick<Place, 'municipalitySlug' | 'slug'>) {
+  return `/lekplats/${encodeURIComponent(place.municipalitySlug ?? 'okand')}/${encodeURIComponent(place.slug)}`;
+}
+
+export function usePlace(id: string | undefined, municipality: string | undefined, userId: string | undefined) {
+  const suffix = municipality ? `?${new URLSearchParams({ municipality })}` : '';
   return useQuery({
-    queryKey: ['place', id],
-    queryFn: ({ signal }) => get<PlaceDetails>(`/api/places/${encodeURIComponent(id!)}`, signal),
+    queryKey: ['place', id, municipality, userId],
+    queryFn: ({ signal }) => api<PlaceDetails>(`/api/places/${encodeURIComponent(id!)}${suffix}`, { signal }),
+    retry: false,
     enabled: id !== undefined,
   });
 }
