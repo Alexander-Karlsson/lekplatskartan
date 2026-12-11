@@ -50,6 +50,8 @@ docker compose up --build
 
 Öppna [localhost:8080](http://localhost:8080). Compose väntar tills PostGIS är tillgängligt. API:t tillämpar sedan migrationerna genom `Database__MigrateOnStartup=true`.
 
+Databastjänsten `db` har `platform: linux/amd64` eftersom avbilden `postgis/postgis:17-3.5` saknar arm64-variant. På Mac med Apple Silicon körs den därför via emulering (Rosetta i Docker Desktop).
+
 ### API och Vite lokalt med PostGIS i Docker
 
 Installera .NET 10 SDK och Node 24. Om SDK:n ligger i `~/.dotnet`, lägg den på din sökväg.

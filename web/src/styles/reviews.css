@@ -1,0 +1,103 @@
+.rating-summary {
+  flex: none;
+  color: var(--color-accent-ink);
+  font-size: var(--text-sm);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rating-empty,
+.review-byline time,
+.review-visit,
+.review-form small {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+.place-reviews,
+.review-form,
+.review-list,
+.review-item {
+  display: grid;
+  gap: 8px;
+}
+
+.review-action { justify-self: start; }
+
+.review-actions,
+.review-delete,
+.review-byline,
+.review-visit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px 12px;
+}
+
+.review-byline { justify-content: space-between; }
+
+.review-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.review-form,
+.review-item {
+  padding: 11px;
+  background: var(--color-fill);
+  border-radius: var(--radius-card);
+}
+
+.review-text { white-space: pre-wrap; }
+
+.review-form :is(textarea, select, input[type='date']),
+.filter-rating select {
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px;
+  border: 1px solid var(--color-handle);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+}
+
+.review-form textarea { resize: vertical; }
+
+.star-field {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.star-options {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.star-option {
+  position: relative;
+  display: grid;
+  min-width: 44px;
+  min-height: 44px;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  color: var(--color-accent-ink);
+  font-size: var(--text-xl);
+  cursor: pointer;
+}
+
+.star-option:has(input:checked) { background: var(--color-accent-soft); }
+
+.star-option:has(input:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.review-danger {
+  background: var(--color-alert);
+  color: var(--color-on-alert);
+}

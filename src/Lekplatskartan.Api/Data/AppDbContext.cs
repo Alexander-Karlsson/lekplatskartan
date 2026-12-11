@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Lekplatskartan.Api.Accounts;
 using Lekplatskartan.Domain;
+using Lekplatskartan.Api.Community;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -17,6 +18,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
     public DbSet<ImportRun> ImportRuns => Set<ImportRun>();
 
     public DbSet<Favorite> Favorites => Set<Favorite>();
+
+    public DbSet<Tag> Tags => Set<Tag>();
+    public DbSet<TagVote> TagVotes => Set<TagVote>();
+    public DbSet<Review> Reviews => Set<Review>();
+    public DbSet<PlaceAggregate> PlaceAggregates => Set<PlaceAggregate>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -57,6 +63,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
 
         place.HasOne<Place>().WithMany().HasForeignKey(p => p.MergedIntoId).OnDelete(DeleteBehavior.Restrict);
         place.HasIndex(p => p.Location).HasMethod("gist");
+        place.HasIndex(p => new { p.MunicipalityCode, p.Status });
         place.HasIndex(p => p.Slug).IsUnique();
         place.HasIndex(p => new { p.Source, p.SourceRef }).IsUnique().HasFilter("source_ref IS NOT NULL");
         var fact = modelBuilder.Entity<PlaceSourceFact>();
@@ -71,8 +78,20 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
         municipality.HasKey(m => m.Code);
         municipality.Property(m => m.Code).HasColumnType("char(4)");
         municipality.Property(m => m.Geometry).HasColumnType("geometry(MultiPolygon,4326)");
+        municipality.Property(m => m.Slug).HasComputedColumnSql("""
+            CASE code
+                WHEN '1487' THEN 'vanersborg'
+                WHEN '1488' THEN 'trollhattan'
+                ELSE COALESCE(NULLIF(trim(both '-' from regexp_replace(
+                    translate(lower(regexp_replace(name, ' (kommun|stad)$', '', 'i')), 'åäöéü', 'aaoeu'),
+                    '[^a-z0-9]+', '-', 'g')), ''), trim(code))
+            END
+            """, stored: true);
+        municipality.HasIndex(m => m.Slug);
         municipality.HasIndex(m => m.Geometry).HasMethod("gist");
         modelBuilder.Entity<ImportRun>().ToTable("import_runs");
+
+        modelBuilder.ConfigureCommunity();
 
         foreach (var property in modelBuilder.Model.GetEntityTypes().SelectMany(entity => entity.GetProperties()))
         {

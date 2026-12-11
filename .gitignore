@@ -25,6 +25,6 @@ App_Data/
 .DS_Store
 
 # Local import data
-data/raw/
+data/
 *.osm.pbf
 !tests/fixtures/**/*.osm.pbf

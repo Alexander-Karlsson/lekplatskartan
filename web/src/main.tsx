@@ -6,6 +6,7 @@ import { ConfirmPage, ForgotPage, LoginPage, RegisterPage, ResetPage } from './a
 import { FavoritesPage } from './accounts/Favorites';
 import { ProfilePage } from './accounts/ProfilePage';
 import { PrivacyPage, TermsPage } from './accounts/PolicyPages';
+import { MunicipalityPage } from './community/MunicipalityPage';
 import { App } from './App';
 import './i18n';
 import '@fontsource-variable/inter';
@@ -18,7 +19,11 @@ createRoot(document.getElementById('root')!).render(
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <Routes>
-          <Route path="/" element={<App />} />
+          <Route path="/" element={<App />}>
+            <Route index />
+            <Route path="lekplats/:kommun/:slug" />
+          </Route>
+          <Route path="/lekplatser/:kommun" element={<MunicipalityPage />} />
           <Route path="/logga-in" element={<LoginPage />} />
           <Route path="/registrera" element={<RegisterPage />} />
           <Route path="/bekrafta-epost" element={<ConfirmPage />} />

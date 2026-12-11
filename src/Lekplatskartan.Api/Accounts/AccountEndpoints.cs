@@ -1,5 +1,7 @@
 using System.Text.Json;
 using Lekplatskartan.Api.Data;
+using Lekplatskartan.Api.Community;
+using Lekplatskartan.Api.Endpoints;
 using Lekplatskartan.Domain;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -57,6 +59,11 @@ internal static class AccountEndpoints
             externalLogins = (await users.GetLoginsAsync(user)).Select(login => new { provider = login.LoginProvider, login.ProviderKey }),
             favorites = await db.Favorites.AsNoTracking().Where(f => f.UserId == user.Id).OrderBy(f => f.CreatedAt)
                 .Select(f => new { f.PlaceId, f.Place.Name, f.CreatedAt }).ToListAsync(ct),
+            tagVotes = await db.TagVotes.AsNoTracking().Where(v => v.UserId == user.Id).OrderBy(v => v.CreatedAt)
+                .Select(v => new { v.Id, v.PlaceId, v.TagKey, v.Value, v.CreatedAt, v.UpdatedAt }).ToListAsync(ct),
+            reviews = await db.Reviews.AsNoTracking().Where(r => r.UserId == user.Id).OrderBy(r => r.CreatedAt)
+                .Select(r => new { r.Id, r.PlaceId, r.Rating, r.Text, r.VisitedOn, r.ChildAgeGroup, r.Status, r.CreatedAt, r.EditedAt })
+                .ToListAsync(ct),
             exportedAt = clock.GetUtcNow()
         };
         return Results.File(JsonSerializer.SerializeToUtf8Bytes(data, JsonSerializerOptions.Web),
@@ -64,7 +71,8 @@ internal static class AccountEndpoints
     }
 
     private static async Task<IResult> DeleteAccount([FromBody] DeleteInput input, HttpContext ctx,
-        UserManager<AppUser> users, SignInManager<AppUser> signIn)
+        UserManager<AppUser> users, SignInManager<AppUser> signIn, AppDbContext db, Aggregation aggregation,
+        TimeProvider clock, CancellationToken ct)
     {
         if (await users.GetUserAsync(ctx.User) is not { } user)
         {
@@ -77,11 +85,24 @@ internal static class AccountEndpoints
         {
             return Results.Problem(statusCode: 400, title: "Invalid account deletion confirmation");
         }
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        if (!await aggregation.LockUser(user.Id, true, ct))
+        {
+            return Results.Unauthorized();
+        }
+        var placeIds = await db.TagVotes.Where(v => v.UserId == user.Id).Select(v => v.PlaceId)
+            .Union(db.Reviews.Where(r => r.UserId == user.Id).Select(r => r.PlaceId)).ToArrayAsync(ct);
+        var locked = await aggregation.LockPlaces(placeIds, ct);
         var result = await users.DeleteAsync(user);
         if (!result.Succeeded)
         {
             return AuthEndpoints.IdentityError(result);
         }
+        if (locked.Count > 0)
+        {
+            await aggregation.Refresh([.. locked], clock.GetUtcNow(), ct);
+        }
+        await tx.CommitAsync(ct);
         await signIn.SignOutAsync();
         return Results.NoContent();
     }
@@ -99,6 +120,8 @@ internal static class AccountEndpoints
                 f.Place.Kind,
                 f.Place.MunicipalityCode,
                 municipality = db.Municipalities.Where(m => m.Code == f.Place.MunicipalityCode).Select(m => m.Name).FirstOrDefault(),
+                MunicipalitySlug = PlaceCatalog.MunicipalityRoutes(db).Where(m => m.Code == f.Place.MunicipalityCode)
+                    .Select(m => m.Slug).FirstOrDefault(),
                 f.Place.Location,
                 f.CreatedAt
             }).ToListAsync(ct);
@@ -110,6 +133,7 @@ internal static class AccountEndpoints
             kind = JsonNamingPolicy.SnakeCaseLower.ConvertName(f.Kind.ToString()),
             f.MunicipalityCode,
             f.municipality,
+            url = PlaceCatalog.PlacePath(PlaceCatalog.MunicipalitySlug(f.MunicipalitySlug, f.MunicipalityCode), f.Slug),
             lat = f.Location.Y,
             lon = f.Location.X,
             f.CreatedAt

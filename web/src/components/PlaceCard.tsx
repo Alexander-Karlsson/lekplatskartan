@@ -1,9 +1,15 @@
 import { Navigation } from 'lucide-react';
 import { PlaceIcon } from './PlaceIcon';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
+import { PlaceTags } from '../community/PlaceTags';
+import { PlaceReviews } from '../community/PlaceReviews';
+import { RatingSummary } from '../community/RatingSummary';
 import type { PlaceDetails } from '../places';
 
-export function PlaceCard({ place, favoriteAction }: { place: PlaceDetails; favoriteAction?: React.ReactNode }) {
+export function PlaceCard({ place, favoriteAction, signedIn = false, authPending }: {
+  place: PlaceDetails; favoriteAction?: React.ReactNode; signedIn?: boolean; authPending?: boolean;
+}) {
   const { t } = useTranslation();
   const labels = t('factLabels', { returnObjects: true });
   const values = t('factValues', { returnObjects: true });
@@ -14,10 +20,22 @@ export function PlaceCard({ place, favoriteAction }: { place: PlaceDetails; favo
         <PlaceIcon kind={place.kind} />
         <div>
           <h3>{place.name}</h3>
-          <p>{[t(`kinds.${place.kind}`), place.municipalityName || place.municipalityCode].filter(Boolean).join(' · ')}</p>
+          <p>{t(`kinds.${place.kind}`)}</p>
         </div>
       </div>
-      {favoriteAction}
+      <div className="place-card-actions">
+        <RatingSummary average={place.rating_avg} count={place.rating_count} empty={Boolean(place.tags)} />
+        {favoriteAction}
+        {place.municipalitySlug && place.municipalityName &&
+          <Link className="button button-quiet" to={`/lekplatser/${encodeURIComponent(place.municipalitySlug)}`}>
+            {place.municipalityName}
+          </Link>}
+        {!place.municipalitySlug && place.municipalityName && <span>{place.municipalityName}</span>}
+      </div>
+      {place.tags && <>
+        <PlaceReviews id={place.id} myReview={place.myReview} signedIn={signedIn} authPending={authPending} />
+        <PlaceTags place={place} signedIn={signedIn} authPending={authPending} />
+      </>}
       {place.facts.map(group => (
         <section className="fact-group" key={`${group.source}/${group.sourceRef}/${group.license}/${group.attribution}`}>
           <h4>{group.source === 'osm' ? t('osmFacts') : t('sourceFacts', { source: group.attribution })}</h4>

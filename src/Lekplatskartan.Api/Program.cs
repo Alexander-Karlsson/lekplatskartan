@@ -1,6 +1,8 @@
 using Lekplatskartan.Api.Accounts;
 using Lekplatskartan.Api.Data;
+using Lekplatskartan.Api.Community;
 using Lekplatskartan.Api.Endpoints;
+using Lekplatskartan.Api.Seo;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 
@@ -19,6 +21,11 @@ if (builder.Environment.IsDevelopment() && migrateOnStartup is null)
 {
     builder.Services.AddHostedService<DevelopmentMigrations>();
 }
+
+builder.Services.AddScoped<Aggregation>();
+builder.Services.AddSingleton<SiteUrls>();
+builder.Services.AddSingleton<SpaTemplate>();
+builder.Services.AddHostedService<AggregationJob>();
 
 var app = builder.Build();
 
@@ -50,22 +57,24 @@ app.MapGet("/api/info", () => TypedResults.Ok(new
 }));
 
 app.MapPlaceEndpoints();
+app.MapCommunityEndpoints();
 app.MapAuthEndpoints();
 app.MapExternalAuthEndpoints();
 app.MapAccountEndpoints();
 app.MapRoleEndpoints();
+app.MapSitemap();
 
 app.MapFallback("/api/{**path}", () => Results.Problem(statusCode: 404));
 if (app.Environment.WebRootFileProvider.GetFileInfo("index.html").Exists)
 {
-    app.UseDefaultFiles();
+    app.UseMiddleware<SpaSeoMiddleware>();
     app.UseStaticFiles();
     app.MapFallbackToFile("index.html");
 }
 
 app.UseRouting();
-app.UseRateLimiter();
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 app.UseApiAntiforgery();
 

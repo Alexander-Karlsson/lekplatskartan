@@ -1,66 +1,19 @@
 import { ArrowLeft, LocateFixed, Map as MapIcon } from 'lucide-react';
 import { ViewTransition, useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { distanceTo, type FactFilter, type Filters, type Kind, type PlaceFeature, type Position } from '../places';
+import { Link } from 'react-router';
+import { RatingSummary } from '../community/RatingSummary';
+import { distanceTo, type MunicipalitySummary, type PlaceFeature, type Position } from '../places';
 import { ApiStatus } from './ApiStatus';
-import { PlaceIcon, placeIcons } from './PlaceIcon';
+import { PlaceIcon } from './PlaceIcon';
 import { SheetHandle } from './SheetHandle';
 import type { SheetSnap } from './sheetSnap';
-
-const kinds: Kind[] = ['playground', 'indoor_play', 'splash_pad'];
-const facts: FactFilter[] = ['wheelchair', 'lit'];
-
-export function PlaceFilters({ filters, onChange }: { filters: Filters; onChange: (filters: Filters) => void }) {
-  const { t } = useTranslation();
-  const chips = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const rail = chips.current;
-    if (!rail) return;
-    const update = () => {
-      rail.toggleAttribute('data-scroll-start', rail.scrollLeft > 1);
-      rail.toggleAttribute('data-scroll-end', rail.scrollLeft < rail.scrollWidth - rail.clientWidth - 1);
-    };
-    update();
-    rail.addEventListener('scroll', update, { passive: true });
-    const resize = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(update);
-    resize?.observe(rail);
-    return () => {
-      resize?.disconnect();
-      rail.removeEventListener('scroll', update);
-    };
-  }, []);
-
-  function toggle<T>(values: T[], value: T) {
-    return values.includes(value) ? values.filter(item => item !== value) : [...values, value];
-  }
-  return (
-    <div className="filter-rail">
-      <div ref={chips} className="chips" role="group" aria-label={t('filters')}>
-        {kinds.map(kind => {
-          const Icon = placeIcons[kind];
-          return <button type="button" className="chip glass" key={kind} aria-pressed={filters.kinds.includes(kind)}
-            onClick={() => onChange({ ...filters, kinds: toggle(filters.kinds, kind) })}>
-            <Icon size={16} aria-hidden="true" />{t(`kinds.${kind}`)}
-          </button>;
-        })}
-        {facts.map(fact => {
-          const Icon = placeIcons[fact];
-          return <button type="button" className="chip glass" key={fact} aria-pressed={filters.facts.includes(fact)}
-            onClick={() => onChange({ ...filters, facts: toggle(filters.facts, fact) })}>
-            <Icon size={16} aria-hidden="true" />{t(`filterFacts.${fact}`)}
-          </button>;
-        })}
-      </div>
-    </div>
-  );
-}
 
 interface PanelProps {
   places?: PlaceFeature[];
   centre?: Position;
   distances?: Map<string, number>;
-  municipalities?: ReadonlyMap<string, string>;
+  municipalities?: MunicipalitySummary[];
   truncated?: boolean;
   status?: 'pending' | 'error' | 'success';
   onSelect?: (place: PlaceFeature) => void;
@@ -84,6 +37,7 @@ export function PlacesPanel({ places = [], centre, distances, municipalities, tr
   const returnId = useRef<string>(null);
   const rows = useRef(new Map<string, HTMLButtonElement>());
   const isDetail = Boolean(detail);
+  const names = new Map(municipalities?.map(({ code, name }) => [code, name]));
   const sorted = centre && !distances ? [...places].sort((a, b) =>
     distanceTo(a.geometry.coordinates, centre) - distanceTo(b.geometry.coordinates, centre)) : places;
 
@@ -145,12 +99,20 @@ export function PlacesPanel({ places = [], centre, distances, municipalities, tr
                         <PlaceIcon kind={kind} />
                         <span className="place-copy">
                           <strong>{name}</strong>
-                          <span>{[t(`kinds.${kind}`), municipalities?.get(municipalityCode)].filter(Boolean).join(' · ')}</span>
+                          <span>{[t(`kinds.${kind}`), names.get(municipalityCode)].filter(Boolean).join(' · ')}</span>
                         </span>
+                        <RatingSummary average={place.properties.rating_avg} count={place.properties.rating_count} />
                         {distance !== undefined && <span className="place-distance">{t('meters', { meters: Math.round(distance) })}</span>}
                       </button></li>;
                     })}
                   </ul>)}
+                {municipalities?.some(municipality => municipality.slug) &&
+                  <nav className="municipality-links" aria-label={t('community.browseMunicipalities')}>
+                    {municipalities.filter(municipality => municipality.slug).map(municipality =>
+                      <Link key={municipality.code} className="button button-quiet" to={`/lekplatser/${encodeURIComponent(municipality.slug)}`}>
+                        {municipality.name}
+                      </Link>)}
+                  </nav>}
                 <ApiStatus />
               </div>}
           </div>

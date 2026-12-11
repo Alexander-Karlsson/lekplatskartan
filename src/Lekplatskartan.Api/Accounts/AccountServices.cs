@@ -15,6 +15,7 @@ internal static class AccountServices
 {
     public const string CsrfHeader = "X-XSRF-TOKEN";
     public const string AuthLimit = "auth";
+    public const string ContributionLimit = "contributions";
     public const string VerifiedEmail = "google:verified_email";
     public static bool GoogleConfigured(IConfiguration config) =>
         !string.IsNullOrWhiteSpace(config["Authentication:Google:ClientId"]) &&
@@ -129,6 +130,9 @@ internal static class AccountServices
                     ? FixedWindow(ctx, apiPermits)
                     : RateLimitPartition.GetNoLimiter("non-api"));
             options.AddPolicy(AuthLimit, ctx => FixedWindow(ctx, authPermits));
+            var writePermits = Math.Max(1, config.GetValue("RateLimits:ContributionsPerMinute", 45));
+            options.AddPolicy(ContributionLimit, ctx => FixedWindow(ctx, writePermits,
+                ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value));
             options.OnRejected = async (rejection, _) =>
             {
                 if (rejection.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retry))
@@ -168,8 +172,8 @@ internal static class AccountServices
         });
     }
 
-    private static RateLimitPartition<string> FixedWindow(HttpContext ctx, int permits) =>
-        RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+    private static RateLimitPartition<string> FixedWindow(HttpContext ctx, int permits, string? key = null) =>
+        RateLimitPartition.GetFixedWindowLimiter(key ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             _ => new FixedWindowRateLimiterOptions { PermitLimit = permits, Window = TimeSpan.FromMinutes(1) });
 
     public static WebApplication UseAccountSecurity(this WebApplication app)

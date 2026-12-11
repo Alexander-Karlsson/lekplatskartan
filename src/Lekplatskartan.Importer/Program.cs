@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Lekplatskartan.Api.Data;
+using Lekplatskartan.Api.Community;
 using Microsoft.EntityFrameworkCore;
 
 namespace Lekplatskartan.Importer;
@@ -18,6 +19,8 @@ internal static class Program
                     municipal --file <path.csv> --source-key <key> --license <CC0|CC-BY-4.0> --attribution <text> [--municipality-code 1280]
                     export-odbl --output <path.geojson>
                     stats
+                    aggregate
+                    seed-demo [--users 8]
                     Alla kommandon accepterar --connection <anslutningssträng>.
                     """);
                 return 0;
@@ -29,7 +32,8 @@ internal static class Program
                 "osm" => new[] { "--file", "--municipalities", "--dry-run" },
                 "municipal" => ["--file", "--source-key", "--license", "--attribution", "--municipality-code"],
                 "export-odbl" => ["--output"],
-                "stats" => [],
+                "stats" or "aggregate" => [],
+                "seed-demo" => ["--users"],
                 _ => throw new ArgumentException("Okänt kommando. Ange --help för hjälp.")
             };
             for (var i = 1; i < args.Length; i++)
@@ -72,6 +76,17 @@ internal static class Program
                     {
                         await importer.ExportOdbl(output);
                     }
+                    break;
+                case "aggregate":
+                    await db.Database.MigrateAsync();
+                    Print(new { refreshed = await new Aggregation(db).RefreshAll() });
+                    break;
+                case "seed-demo":
+                    if (!int.TryParse(options.GetValueOrDefault("--users") ?? "8", out var users) || users is < 2 or > 100)
+                    {
+                        throw new ArgumentException("Ange 2–100 demokonton med --users.");
+                    }
+                    await DemoSeed.Seed(db, users);
                     break;
                 case "stats":
                     var counts = await db.Places.AsNoTracking().Where(p => p.Status == Lekplatskartan.Domain.PlaceStatus.Active)

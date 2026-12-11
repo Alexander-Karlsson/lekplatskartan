@@ -144,6 +144,334 @@ namespace Lekplatskartan.Api.Data.Migrations
                     b.ToTable("favorites", (string)null);
                 });
 
+            modelBuilder.Entity("Lekplatskartan.Api.Community.PlaceAggregate", b =>
+                {
+                    b.Property<Guid>("PlaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("place_id");
+
+                    b.Property<DateTimeOffset?>("LastActivityAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_activity_at");
+
+                    b.Property<decimal?>("RatingAvg")
+                        .HasPrecision(4, 3)
+                        .HasColumnType("numeric(4,3)")
+                        .HasColumnName("rating_avg");
+
+                    b.Property<int>("RatingCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("rating_count");
+
+                    b.Property<string>("TagConsensus")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("tag_consensus");
+
+                    b.HasKey("PlaceId");
+
+                    b.HasIndex("RatingAvg")
+                        .HasFilter("rating_count > 0");
+
+                    b.ToTable("place_aggregates", (string)null);
+                });
+
+            modelBuilder.Entity("Lekplatskartan.Api.Community.Review", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ChildAgeGroup")
+                        .HasColumnType("text")
+                        .HasColumnName("child_age_group");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("EditedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("edited_at");
+
+                    b.Property<Guid>("PlaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("place_id");
+
+                    b.Property<int>("Rating")
+                        .HasColumnType("integer")
+                        .HasColumnName("rating");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("text");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<DateOnly?>("VisitedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("visited_on");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("PlaceId", "UserId")
+                        .IsUnique();
+
+                    b.HasIndex("PlaceId", "CreatedAt", "Id")
+                        .IsDescending(false, true, true)
+                        .HasFilter("status = 'published'");
+
+                    b.ToTable("reviews", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_reviews_child_age_group", "child_age_group IN ('0_2', '2_4', '5_plus', 'mixed')");
+
+                            t.HasCheckConstraint("ck_reviews_rating", "rating BETWEEN 1 AND 5");
+
+                            t.HasCheckConstraint("ck_reviews_status", "status IN ('published', 'hidden')");
+                        });
+                });
+
+            modelBuilder.Entity("Lekplatskartan.Api.Community.Tag", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasColumnType("text")
+                        .HasColumnName("key");
+
+                    b.Property<string>("Group")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("group");
+
+                    b.Property<string>("LabelEn")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("label_en");
+
+                    b.Property<string>("LabelSv")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("label_sv");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.Property<string>("ValueType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("value_type");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("tags", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Key = "fenced",
+                            Group = "Faciliteter",
+                            LabelEn = "Fenced",
+                            LabelSv = "Inhägnad",
+                            SortOrder = 1,
+                            ValueType = "boolean"
+                        },
+                        new
+                        {
+                            Key = "toilet",
+                            Group = "Faciliteter",
+                            LabelEn = "Toilet",
+                            LabelSv = "Toalett",
+                            SortOrder = 2,
+                            ValueType = "boolean"
+                        },
+                        new
+                        {
+                            Key = "shade",
+                            Group = "Faciliteter",
+                            LabelEn = "Shade",
+                            LabelSv = "Skugga",
+                            SortOrder = 3,
+                            ValueType = "boolean"
+                        },
+                        new
+                        {
+                            Key = "cafe_nearby",
+                            Group = "Faciliteter",
+                            LabelEn = "Café nearby",
+                            LabelSv = "Café i närheten",
+                            SortOrder = 4,
+                            ValueType = "boolean"
+                        },
+                        new
+                        {
+                            Key = "age_0_2",
+                            Group = "Ålder",
+                            LabelEn = "Age 0–2",
+                            LabelSv = "Ålder 0–2",
+                            SortOrder = 5,
+                            ValueType = "boolean"
+                        },
+                        new
+                        {
+                            Key = "age_2_4",
+                            Group = "Ålder",
+                            LabelEn = "Age 2–4",
+                            LabelSv = "Ålder 2–4",
+                            SortOrder = 6,
+                            ValueType = "boolean"
+                        },
+                        new
+                        {
+                            Key = "age_5_plus",
+                            Group = "Ålder",
+                            LabelEn = "Age 5+",
+                            LabelSv = "Ålder 5+",
+                            SortOrder = 7,
+                            ValueType = "boolean"
+                        },
+                        new
+                        {
+                            Key = "accessible",
+                            Group = "Tillgänglighet",
+                            LabelEn = "Accessible",
+                            LabelSv = "Tillgänglig",
+                            SortOrder = 8,
+                            ValueType = "boolean"
+                        },
+                        new
+                        {
+                            Key = "swings",
+                            Group = "Utrustning",
+                            LabelEn = "Swings",
+                            LabelSv = "Gungor",
+                            SortOrder = 9,
+                            ValueType = "boolean"
+                        },
+                        new
+                        {
+                            Key = "sandbox",
+                            Group = "Utrustning",
+                            LabelEn = "Sandbox",
+                            LabelSv = "Sandlåda",
+                            SortOrder = 10,
+                            ValueType = "boolean"
+                        },
+                        new
+                        {
+                            Key = "splash_pad",
+                            Group = "Utrustning",
+                            LabelEn = "Splash pad",
+                            LabelSv = "Vattenlek",
+                            SortOrder = 11,
+                            ValueType = "boolean"
+                        },
+                        new
+                        {
+                            Key = "slide",
+                            Group = "Utrustning",
+                            LabelEn = "Slide",
+                            LabelSv = "Rutschkana",
+                            SortOrder = 12,
+                            ValueType = "boolean"
+                        },
+                        new
+                        {
+                            Key = "climbing",
+                            Group = "Utrustning",
+                            LabelEn = "Climbing frame",
+                            LabelSv = "Klätterställning",
+                            SortOrder = 13,
+                            ValueType = "boolean"
+                        },
+                        new
+                        {
+                            Key = "benches",
+                            Group = "Faciliteter",
+                            LabelEn = "Seating",
+                            LabelSv = "Sittplatser",
+                            SortOrder = 14,
+                            ValueType = "boolean"
+                        },
+                        new
+                        {
+                            Key = "parking",
+                            Group = "Tillgänglighet",
+                            LabelEn = "Parking nearby",
+                            LabelSv = "Parkering nära",
+                            SortOrder = 15,
+                            ValueType = "boolean"
+                        },
+                        new
+                        {
+                            Key = "lit",
+                            Group = "Tillgänglighet",
+                            LabelEn = "Lighting",
+                            LabelSv = "Belysning",
+                            SortOrder = 16,
+                            ValueType = "boolean"
+                        });
+                });
+
+            modelBuilder.Entity("Lekplatskartan.Api.Community.TagVote", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("PlaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("place_id");
+
+                    b.Property<string>("TagKey")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("tag_key");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("value");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TagKey");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("PlaceId", "TagKey", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("tag_votes", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_tag_votes_value", "value IN ('yes', 'no', 'unknown')");
+                        });
+                });
+
             modelBuilder.Entity("Lekplatskartan.Domain.ImportRun", b =>
                 {
                     b.Property<Guid>("Id")
@@ -227,6 +555,13 @@ namespace Lekplatskartan.Api.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("name");
 
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasColumnName("slug")
+                        .HasComputedColumnSql("CASE code\n    WHEN '1487' THEN 'vanersborg'\n    WHEN '1488' THEN 'trollhattan'\n    ELSE COALESCE(NULLIF(trim(both '-' from regexp_replace(\n        translate(lower(regexp_replace(name, ' (kommun|stad)$', '', 'i')), 'åäöéü', 'aaoeu'),\n        '[^a-z0-9]+', '-', 'g')), ''), trim(code))\nEND", true);
+
                     b.Property<string>("SourceRef")
                         .IsRequired()
                         .HasColumnType("text")
@@ -237,6 +572,8 @@ namespace Lekplatskartan.Api.Data.Migrations
                     b.HasIndex("Geometry");
 
                     NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Geometry"), "gist");
+
+                    b.HasIndex("Slug");
 
                     b.ToTable("municipalities", (string)null);
                 });
@@ -343,6 +680,8 @@ namespace Lekplatskartan.Api.Data.Migrations
 
                     b.HasIndex("Slug")
                         .IsUnique();
+
+                    b.HasIndex("MunicipalityCode", "Status");
 
                     b.HasIndex("Source", "SourceRef")
                         .IsUnique()
@@ -598,6 +937,53 @@ namespace Lekplatskartan.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Place");
+                });
+
+            modelBuilder.Entity("Lekplatskartan.Api.Community.PlaceAggregate", b =>
+                {
+                    b.HasOne("Lekplatskartan.Domain.Place", null)
+                        .WithOne()
+                        .HasForeignKey("Lekplatskartan.Api.Community.PlaceAggregate", "PlaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Lekplatskartan.Api.Community.Review", b =>
+                {
+                    b.HasOne("Lekplatskartan.Domain.Place", null)
+                        .WithMany()
+                        .HasForeignKey("PlaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Lekplatskartan.Api.Accounts.AppUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Lekplatskartan.Api.Community.TagVote", b =>
+                {
+                    b.HasOne("Lekplatskartan.Domain.Place", null)
+                        .WithMany()
+                        .HasForeignKey("PlaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Lekplatskartan.Api.Community.Tag", null)
+                        .WithMany()
+                        .HasForeignKey("TagKey")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Lekplatskartan.Api.Accounts.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Lekplatskartan.Domain.Place", b =>

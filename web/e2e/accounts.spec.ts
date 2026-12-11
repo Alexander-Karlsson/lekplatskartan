@@ -61,7 +61,7 @@ test('registers, confirms email, saves a persistent favorite, exports data and d
   await login(page, email);
   await expect(page).toHaveURL(/\/favoriter$/);
   await page.getByRole('link', { name: /Plaskdammen/ }).click();
-  await expect(page).toHaveURL(/\/\?place=/);
+  await expect(page).toHaveURL(/\/lekplats\/[^/]+\/plaskdammen/);
   await expect(page.getByRole('heading', { name: 'Plaskdammen' })).toBeVisible();
 
   await menu.click();
@@ -95,7 +95,7 @@ test('renders OpenFreeMap tiles under the production SPA CSP', async ({ page }) 
     new URL(response.url()).hostname.endsWith('.openfreemap.org') && /\/(?:\d+\/){2}\d+\.pbf(?:\?|$)/u.test(response.url()));
   const navigation = await page.goto('/');
   const csp = navigation?.headers()['content-security-policy'];
-  expect(csp).toContain("script-src 'self';");
+  expect(csp).toMatch(/script-src 'self' 'sha256-[^']+';/);
   expect(csp).toContain("frame-ancestors 'none'");
   await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible();
   await expect(page.getByRole('link', { name: '© OpenStreetMap contributors' })).toBeVisible();
