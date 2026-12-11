@@ -86,14 +86,14 @@ jobs:
           Storage__FileSystem__Root: ${{ runner.temp }}/lekplatskartan-e2e-photos
         run: |
           timeout 10 mkdir -p "$Email__PickupDirectory"
-          nohup timeout 300 dotnet src/Lekplatskartan.Api/bin/Release/net10.0/Lekplatskartan.Api.dll --urls http://localhost:5080 --webroot "$PWD/web/dist" > /tmp/lekplatskartan-e2e-api.log 2>&1 &
+          nohup timeout 600 dotnet src/Lekplatskartan.Api/bin/Release/net10.0/Lekplatskartan.Api.dll --urls http://localhost:5080 --webroot "$PWD/web/dist" > /tmp/lekplatskartan-e2e-api.log 2>&1 &
           api_pid=$!
-          nohup timeout 300 dotnet tests/Lekplatskartan.E2E.Host/bin/Release/net10.0/Lekplatskartan.E2E.Host.dll "$PWD/web/dist" > /tmp/lekplatskartan-e2e-google.log 2>&1 &
+          nohup timeout 600 dotnet tests/Lekplatskartan.E2E.Host/bin/Release/net10.0/Lekplatskartan.E2E.Host.dll "$PWD/web/dist" > /tmp/lekplatskartan-e2e-google.log 2>&1 &
           google_api_pid=$!
           trap 'kill "$api_pid" "$google_api_pid" 2>/dev/null || true' EXIT
           timeout 45 curl --retry 30 --retry-connrefused --retry-delay 1 --fail --silent --show-error http://localhost:5080/health/ready
           timeout 45 curl --retry 30 --retry-connrefused --retry-delay 1 --fail --silent --show-error http://localhost:5081/health/ready
-          timeout 240 npm --prefix web run test:e2e
+          timeout 540 npm --prefix web run test:e2e
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -101,3 +101,54 @@ jobs:
           path: |
             web/playwright-report/
             web/test-results/
+
+  lighthouse:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgis/postgis:17-3.5
+        env:
+          POSTGRES_DB: lekplatskartan_e2e
+          POSTGRES_USER: lekplatskartan
+          POSTGRES_PASSWORD: lekplatskartan-e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U lekplatskartan -d lekplatskartan_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      ConnectionStrings__Default: Host=localhost;Port=5432;Database=lekplatskartan_e2e;Username=lekplatskartan;Password=lekplatskartan-e2e
+      ASPNETCORE_ENVIRONMENT: E2E
+      Auth__AllowHttp: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: timeout 180 dotnet build -c Release
+      - run: timeout 60 dotnet run -c Release --no-build --project src/Lekplatskartan.Importer -- osm --file tests/fixtures/pilot-sample.osm
+      - working-directory: web
+        run: |
+          timeout 180 npm ci
+          timeout 120 npm run build
+      - name: Audit the production build on mobile
+        run: |
+          nohup timeout 600 dotnet src/Lekplatskartan.Api/bin/Release/net10.0/Lekplatskartan.Api.dll --urls http://localhost:5080 --webroot "$PWD/web/dist" > /tmp/lekplatskartan-lighthouse-api.log 2>&1 &
+          api_pid=$!
+          trap 'kill "$api_pid" 2>/dev/null || true' EXIT
+          timeout 45 curl --retry 30 --retry-connrefused --retry-delay 1 --fail --silent --show-error http://localhost:5080/health/ready
+          (cd web && timeout 540 npx --no-install lhci autorun)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lighthouse-report
+          path: |
+            web/artifacts/lighthouse/
+            /tmp/lekplatskartan-lighthouse-api.log

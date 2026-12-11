@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { registerUser, signInAsModerator } from './accountHelpers';
+import { expandPlaceList, registerUser, signInAsModerator } from './accountHelpers';
 
 async function decide(page: Page, row: Locator, action: string, reason: string, statement?: string) {
   await row.getByRole('button', { name: action, exact: true }).click();
@@ -12,7 +12,7 @@ async function decide(page: Page, row: Locator, action: string, reason: string, 
   await expect(dialog).toBeHidden();
 }
 
-test('moderates a new place, a correction and a review reported by three users', async ({ page, browser, baseURL }) => {
+test('moderates a new place, a correction and a review reported by three users', async ({ page, browser, baseURL, isMobile }) => {
   test.slow();
   const run = randomUUID().slice(0, 8);
   const ownerName = 'Platsskapare';
@@ -50,12 +50,12 @@ test('moderates a new place, a correction and a review reported by three users',
 
     const publicPage = await visitor.newPage();
     await publicPage.goto('/?place=' + id);
-    await expect(publicPage.getByText('Lekplatsen hittades inte.')).toBeVisible();
+    await expect(publicPage.getByRole('heading', { name: 'Lekplatsen hittades inte' })).toBeVisible();
     expect((await visitor.request.get('/api/places/' + id)).status()).toBe(404);
 
     const adminPage = await moderator.newPage();
     await signInAsModerator(adminPage);
-    const approvalReason = 'Kontrollerade platsen mot beskrivningen och kartan.';
+    const approvalReason = `Kontrollerade ${placeName} mot beskrivningen och kartan.`;
     const pending = adminPage.getByRole('listitem').filter({ has: adminPage.getByRole('heading', { name: placeName, exact: true }) });
     await decide(adminPage, pending, 'Godkänn', approvalReason);
     await adminPage.getByRole('link', { name: 'Logg', exact: true }).click();
@@ -66,6 +66,7 @@ test('moderates a new place, a correction and a review reported by three users',
     await publicPage.reload();
     await expect(publicPage.getByRole('heading', { name: placeName, exact: true })).toBeVisible();
     await publicPage.goto('/');
+    await expandPlaceList(publicPage, isMobile);
     await publicPage.getByRole('button', { name: new RegExp(placeName) }).click();
     await expect(publicPage.getByRole('heading', { name: placeName, exact: true })).toBeVisible();
     const placeUrl = publicPage.url();

@@ -5,8 +5,11 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : [['list'], ['html', { open: 'never' }]],
+  projects: [
+    { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
+    { name: 'mobile', use: { ...devices['Pixel 7'] } },
+  ],
   use: {
-    ...devices['Desktop Chrome'],
     baseURL: 'http://localhost:5080',
     trace: 'retain-on-failure',
     launchOptions: { args: ['--enable-unsafe-swiftshader'] },

@@ -5,6 +5,7 @@ using Lekplatskartan.Api.Endpoints;
 using Lekplatskartan.Api.Seo;
 using Lekplatskartan.Api.Photos;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -16,6 +17,11 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(connectionString, postgres => postgres.UseNetTopologySuite()));
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("postgres", tags: ["ready"]);
 builder.Services.AddOpenApi();
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+    options.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat(["text/javascript"]);
+});
 builder.AddAccounts();
 builder.Services.AddPhotos(builder.Configuration);
 
@@ -76,6 +82,7 @@ app.MapFallback("/api/{**path}", () => Results.Problem(statusCode: 404));
 if (app.Environment.WebRootFileProvider.GetFileInfo("index.html").Exists)
 {
     app.UseMiddleware<SpaSeoMiddleware>();
+    app.UseWhen(context => context.Request.Path.StartsWithSegments("/assets"), assets => assets.UseResponseCompression());
     app.UseStaticFiles();
     string[] spaRoutes =
     [

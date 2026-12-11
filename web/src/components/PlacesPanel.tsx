@@ -63,7 +63,7 @@ export function PlacesPanel({ places = [], centre, distances, municipalities, tr
           {isDetail ? <>
             <h2 className="visually-hidden" id="places-title">{t('placeDetails')}</h2>
             <button type="button" ref={back} className="button button-quiet close-card"
-              aria-label={t('closeDetails')} onClick={() => {
+              onClick={() => {
                 restoringFocus.current = true;
                 onClose?.();
               }}><ArrowLeft size={17} aria-hidden="true" />{t('backToPlaces')}</button>

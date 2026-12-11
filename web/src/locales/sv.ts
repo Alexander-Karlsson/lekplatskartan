@@ -68,7 +68,6 @@ export const sv = {
   nearMe: 'Nära mig',
   inView: 'Visa kartvyns platser',
   filters: 'Filtrera lekplatser',
-  closeDetails: 'Stäng platskort',
   directions: 'Vägbeskrivning',
   osmFacts: 'Enligt OpenStreetMap:',
   sourceFacts: 'Enligt {{source}}:',

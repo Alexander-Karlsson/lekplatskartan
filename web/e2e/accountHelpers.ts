@@ -58,3 +58,7 @@ export async function signInAsModerator(page: Page) {
   await page.getByLabel(`Kontomeny för ${name}`).click();
   await page.getByRole('link', { name: 'Moderering', exact: true }).click();
 }
+
+export async function expandPlaceList(page: Page, isMobile: boolean | undefined) {
+  if (isMobile) await page.getByRole('button', { name: 'Visa fler/färre lekplatser', expanded: false }).click();
+}

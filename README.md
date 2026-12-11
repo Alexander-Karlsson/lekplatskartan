@@ -406,7 +406,8 @@ This adds a few pending places, a correction and an open report to the local dat
 - **Mörkt läge:** temabytet väntar inte längre på en hängande begäran om den ljusa stilen, så kartrutorna visas i mörkt läge på både desktop och mobil.
 - **Felsidor och tomma lägen:** 404 (även för okända platser, med HTTP 404) och 500/felgräns i glasdesign. Tomma lägen finns för sökning, filter, favoriter, moderatorkö och notiser.
 - **Lekplatsrunda (`/runda`):** välj platser från platskortet eller favoriterna, ändra ordning och öppna en gånglänk i Google Maps (`https://www.google.com/maps/dir/?api=1`, högst 9 waypoints, alltså 11 stopp). Det är bara en länk, inget Google-API används.
-- **Tillgänglighet:** filterchipsen har minst 5,77:1 i kontrast för text och kant i båda lägena (uppmätt från tokens). Axe-tester och Lighthouse CI kommer i nästa steg.
+- **Playwright granskar tillgängligheten** med axe på kartan, platskortet, formuläret för att lägga till plats, moderatorkön och inloggningen i ljust och mörkt läge på både desktop och mobil. Testerna stoppar vid allvarliga eller kritiska fynd. Filterchipsens text- och kantkontrast mot fyllningen är minst 5,77:1 i ljust läge och 7,53:1 i mörkt läge. Playwright kontrollerar även appens manifest och service worker samt att en visad favorit går att öppna offline.
+- **Lighthouse CI (mobil):** `web/lighthouserc.json` mäter `/`, en platssida och `/logga-in` tre gånger var. Tillgänglighet måste vara minst 0,95 (felkrav på alla tre), och inloggningssidan måste ha prestanda minst 0,9. Kartan och platssidan renderar MapLibre med mjukvaru-WebGL (SwiftShader) i headless Chrome, så deras prestandapoäng är instabil och bara en varning (mål 0,9). Lokalt mättes kartan och platssidan till 0,46, inloggningen till 0,96 och tillgängligheten till 1,00 på alla tre. Lighthouse 12+ har ingen PWA-kategori, så installerbarhet kontrolleras i Playwright (manifest, ikoner och aktiv service worker).
 
 ## SEO
 

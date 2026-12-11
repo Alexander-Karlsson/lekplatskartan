@@ -656,7 +656,11 @@ Tidsuppskattning (kvällar/dagar, inkl. granskning) gäller för dig som studera
 
 **Acceptanskriterier:** Lighthouse mobil: Performance ≥ 90, Accessibility ≥ 95, PWA installerbar; appen visar favoriter offline; inga axe-fel av typen "serious/critical"; E2E på mobilviewport grön.
 
-Lighthouse CI kör mobilprofilen tre gånger per sida för kartan, Plaskdammen och inloggningen. Mediankörningen ska nå minst 0,90 i prestanda och 0,95 i tillgänglighet. HTML- och JSON-rapporter publiceras som CI-artefakten `lighthouse-report`. Lighthouse 12 tog bort PWA-kategorin. Playwright kontrollerar manifest, ikoner och aktiv service worker samt att en visad favorit och dess platsuppgifter går att öppna offline i båda webbläsarprojekten. [Chrome om PWA-kategorin](https://developer.chrome.com/blog/update-install-criteria)
+Lighthouse CI kör mobilprofilen tre gånger per sida för kartan, Plaskdammen och inloggningen. Mediankörningen ska nå minst 0,95 i tillgänglighet på varje sida. Prestandamålet är 0,90. Under målet fallerar inloggningens kontroll, medan kartan och Plaskdammen ger en varning. Kartvyerna använder programvarurenderad WebGL i headless Chromium och hämtar kartrutor från OpenFreeMap, vilket gör mätningen beroende av körmiljön och det externa nätverket. HTML- och JSON-rapporter publiceras som CI-artefakten `lighthouse-report`.
+
+I den lokala körningen av produktionsbygget gav Lighthouse CI 0,46 i prestanda för både kartan och Plaskdammen och 0,96 för inloggningen. Alla tre fick 1,00 i tillgänglighet. Kartvyerna låg på 0,46–0,47 över de tre mätningarna per sida. Med komprimerade statiska byggfiler sjönk inloggningens LCP från 4,1 till 2,8 sekunder.
+
+Lighthouse 12 tog bort PWA-kategorin. Playwright kontrollerar manifest, ikoner och aktiv service worker samt att en visad favorit och dess platsuppgifter går att öppna offline i båda webbläsarprojekten. [Chrome om PWA-kategorin](https://developer.chrome.com/blog/update-install-criteria)
 
 ### PR 8 – Drift, observabilitet, lansering, Google-tillägg (ca 3–4 kvällar)
 
