@@ -88,7 +88,7 @@ test('deletes the previous favorites cache entry on logout and hides its favorit
 
   await page.getByLabel(`Kontomeny för ${primaryName}`).click();
   await page.getByRole('button', { name: 'Logga ut' }).click();
-  await expect(page.getByRole('link', { name: 'Logga in' })).toBeVisible();
+  await expect(page.getByRole('banner').getByRole('link', { name: 'Logga in' })).toBeVisible();
   await expect.poll(() => cachedFavorites(page, accountId)).toBeNull();
 
   await context.setOffline(true);

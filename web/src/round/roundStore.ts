@@ -90,3 +90,15 @@ export function moveRoundStop(id: string, offset: -1 | 1) {
   [reordered[index], reordered[next]] = [reordered[next], reordered[index]];
   writeStops(reordered);
 }
+
+export function clearRound() {
+  snapshot = [];
+  try {
+    localStorage.removeItem(storageKey);
+    stored = null;
+  } catch {
+    // Drop the in-memory round even when storage cannot be updated.
+    stored = undefined;
+  }
+  window.dispatchEvent(new Event(changeEvent));
+}
