@@ -1,11 +1,10 @@
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { readRecentPlaces } from './recentPlaces';
+import { useRecentPlaces } from './recentPlaces';
 
 export function RecentPlaces() {
   const { t } = useTranslation();
-  const [places] = useState(readRecentPlaces);
+  const places = useRecentPlaces();
   return <section className="recent-places">
     <h3>{t('pwa.recent')}</h3>
     {places.length ? <ul>

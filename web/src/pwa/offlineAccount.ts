@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
+import { clearRound } from '../round/roundStore';
 import { favoritesCache, favoritesCacheKey, favoritesPath } from './cache';
+import { clearRecentPlaces } from './recentPlaces';
 
 const storageKey = 'lekplatskartan:offline-account';
 
@@ -23,7 +25,11 @@ export function rememberOfflineAccount(accountId: string | null) {
     return;
   }
   window.dispatchEvent(new Event(storageKey));
-  if (previous && 'caches' in window) {
+  if (!previous) return;
+  // Same account change that deletes the favorites cache: this browser history is not scoped per account.
+  clearRecentPlaces();
+  clearRound();
+  if ('caches' in window) {
     const key = favoritesCacheKey(new URL(favoritesPath, location.origin).href, previous);
     void caches.open(favoritesCache).then(cache => cache.delete(key)).catch(() => undefined);
   }
