@@ -27,7 +27,7 @@ async function confirmEmail(page: Page, email: string) {
   await expect(page.getByText('Din e-postadress är bekräftad.')).toBeVisible();
 }
 
-test('registers, confirms email, saves a persistent favorite, exports data and deletes the account', async ({ page }) => {
+test('registers, saves a favorite, votes, reviews, exports data and deletes the account', async ({ page }) => {
   const email = `e2e-${randomUUID()}@example.test`;
   await page.goto('/registrera');
   await page.getByLabel('Visningsnamn').fill('Testförälder');
@@ -55,7 +55,8 @@ test('registers, confirms email, saves a persistent favorite, exports data and d
   await expect(page.getByRole('link', { name: /Plaskdammen/ })).toBeVisible();
   await menu.click();
   await page.getByRole('button', { name: 'Logga ut' }).click();
-  await expect(page.getByRole('link', { name: 'Logga in' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Profil' }).getByRole('link', { name: 'Logga in', exact: true }))
+    .toBeVisible();
 
   await page.goto('/logga-in?returnUrl=%2Ffavoriter');
   await login(page, email);
@@ -63,6 +64,31 @@ test('registers, confirms email, saves a persistent favorite, exports data and d
   await page.getByRole('link', { name: /Plaskdammen/ }).click();
   await expect(page).toHaveURL(/\/lekplats\/[^/]+\/plaskdammen/);
   await expect(page.getByRole('heading', { name: 'Plaskdammen' })).toBeVisible();
+
+  const votes = page.getByRole('group', { name: 'Inhägnad' });
+  const row = page.getByRole('listitem').filter({ has: votes });
+  const consensus = row.getByText(/^Enligt användare:/);
+  await expect(consensus).toHaveText(/Enligt användare: \d+ av \d+ bekräftar/u);
+  const [, yes, answered] = (await consensus.innerText()).match(/(\d+) av (\d+)/u)!;
+  await votes.getByRole('button', { name: 'Ja' }).click();
+  await expect(votes.getByRole('button', { name: 'Ja' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(consensus).toHaveText(`Enligt användare: ${Number(yes) + 1} av ${Number(answered) + 1} bekräftar`);
+
+  const reviews = page.getByRole('region', { name: 'Recensioner' });
+  const review = 'Bra vattenlek för hela familjen.';
+  await reviews.getByRole('button', { name: 'Skriv recension' }).click();
+  await reviews.getByRole('radio', { name: '3 stjärnor' }).press('ArrowRight');
+  await expect(reviews.getByRole('radio', { name: '4 stjärnor' })).toBeChecked();
+  await reviews.getByLabel('Din recension').fill(review);
+  await reviews.getByRole('button', { name: 'Spara recension' }).click();
+  await expect(reviews.getByText(review, { exact: true })).toBeVisible();
+  await expect(reviews.getByRole('button', { name: 'Redigera din recension' })).toBeVisible();
+  await expect(reviews.getByRole('button', { name: 'Skriv recension' })).toHaveCount(0);
+  await page.reload();
+  await expect(reviews.getByText(review, { exact: true })).toBeVisible();
+  await reviews.getByRole('button', { name: 'Redigera din recension' }).click();
+  await expect(reviews.getByLabel('Din recension')).toHaveValue(review);
+  await reviews.getByRole('button', { name: 'Avbryt' }).click();
 
   await menu.click();
   await page.getByRole('link', { name: 'Profil', exact: true }).click();
@@ -73,6 +99,8 @@ test('registers, confirms email, saves a persistent favorite, exports data and d
   const data = JSON.parse(await readFile(await file.path(), 'utf8'));
   expect(data.profile.email).toBe(email);
   expect(data.favorites).toContainEqual(expect.objectContaining({ name: 'Plaskdammen' }));
+  expect(data.tagVotes).toContainEqual(expect.objectContaining({ tagKey: 'fenced', value: 'yes' }));
+  expect(data.reviews).toContainEqual(expect.objectContaining({ text: review, rating: 4 }));
 
   await page.getByRole('button', { name: 'Radera konto' }).click();
   const dialog = page.getByRole('dialog', { name: 'Radera konto' });
@@ -82,6 +110,20 @@ test('registers, confirms email, saves a persistent favorite, exports data and d
   expect((await page.request.get('/api/me')).status()).toBe(401);
   await login(page, email);
   await expect(page.getByRole('alert')).toHaveText('E-postadressen eller lösenordet är fel.');
+});
+
+test.describe('server-rendered place metadata', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('serves the title and absolute canonical on direct navigation', async ({ page }) => {
+    const path = '/lekplats/vanersborg/plaskdammen-vanersborg';
+    const origin = process.env.Site__BaseUrl ?? 'http://localhost:8080';
+    const response = await page.goto(path + '?tags=fenced');
+    expect(response?.status()).toBe(200);
+    await expect(page).toHaveTitle('Plaskdammen i Vänersborg | Lekplatskartan');
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', new URL(path, origin).href);
+    await expect(page.getByRole('heading', { name: 'Plaskdammen' })).toBeVisible();
+  });
 });
 
 test('renders OpenFreeMap tiles under the production SPA CSP', async ({ page }) => {

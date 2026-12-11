@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { PropsWithChildren, Ref } from 'react';
 import Map from 'react-map-gl/maplibre';
+import { useLocation } from 'react-router';
 import { expect, it, vi } from 'vitest';
 import { App } from './App';
 import { renderWithQuery } from './test/renderWithQuery';
@@ -71,6 +72,50 @@ it('sorts visible places by distance to the map centre and applies filter chips'
     const urls = fetcher.mock.calls.map(([url]) => String(url));
     expect(urls.some(url => url.includes('kinds=indoor_play') && url.includes('facts=lit'))).toBe(true);
   });
+});
+
+it('combines quick tags, grouped filters and minimum rating in the URL and the map request', async () => {
+  const fetcher = vi.fn(async (url: string) => {
+    if (url === '/api/me') return new Response(null, { status: 401 });
+    if (url === '/health') return new Response();
+    if (url === '/api/municipalities') return Response.json([]);
+    if (url === '/api/tags') return Response.json([
+      { key: 'fenced', labelSv: 'Inhägnad', group: 'Faciliteter' },
+      { key: 'climbing', labelSv: 'Klätterställning', group: 'Utrustning' },
+    ]);
+    return Response.json({ type: 'FeatureCollection', features: [], truncated: false });
+  });
+  vi.stubGlobal('fetch', fetcher);
+  function CurrentSearch() {
+    return <output aria-label="URL-filter">{useLocation().search}</output>;
+  }
+  const { container } = renderWithQuery(<><App /><CurrentSearch /></>);
+  const dialog = container.querySelector('dialog')!;
+  // jsdom omits the native dialog methods. Reflect the open state for accessible queries.
+  dialog.showModal = () => { dialog.open = true; };
+  dialog.close = () => { dialog.open = false; };
+
+  const quickTag = await screen.findByRole('button', { name: 'Inhägnad' });
+  fireEvent.click(quickTag);
+  expect(quickTag).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(screen.getByRole('button', { name: /Fler filter/ }));
+  const more = screen.getByRole('dialog', { name: 'Fler filter' });
+  const equipment = within(more).getByRole('group', { name: 'Utrustning' });
+  fireEvent.click(within(equipment).getByRole('button', { name: 'Klätterställning' }));
+  fireEvent.change(within(more).getByLabelText('Lägsta betyg'), { target: { value: '4.5' } });
+  expect(screen.getByLabelText('3 aktiva filter')).toBeVisible();
+  expect(screen.getByLabelText('URL-filter')).toHaveTextContent('?tags=climbing%2Cfenced&minRating=4.5');
+  await waitFor(() => {
+    expect(fetcher.mock.calls.map(([url]) => url)).toContain(
+      '/api/places?tags=climbing%2Cfenced&minRating=4.5&bbox=12.1%2C58.2%2C12.5%2C58.46',
+    );
+  });
+
+  fireEvent.click(within(more).getByRole('button', { name: 'Rensa' }));
+  fireEvent.click(within(more).getByRole('button', { name: 'Stäng filter' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(screen.getByLabelText('URL-filter')).toBeEmptyDOMElement();
+  expect(quickTag).toHaveAttribute('aria-pressed', 'false');
 });
 
 it('requests geolocation on press and displays nearby results and distances', async () => {
