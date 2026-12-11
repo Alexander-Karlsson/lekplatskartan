@@ -82,6 +82,37 @@ internal static class AccountEndpoints
                     p.ModeratedAt,
                     p.RejectionReason
                 }).ToListAsync(ct),
+            submissions = (await db.PlaceSubmissions.AsNoTracking().Where(s => s.UserId == user.Id).ToListAsync(ct))
+                .Select(s => new { s.PlaceId, s.Status, s.CreatedAt, s.ReviewedAt, s.Reason, payload = JsonSerializer.Deserialize<JsonElement>(s.Payload) }),
+            suggestions = (await db.EditSuggestions.AsNoTracking().Where(s => s.UserId == user.Id).ToListAsync(ct))
+                .Select(s => new
+                {
+                    s.Id,
+                    s.PlaceId,
+                    s.Kind,
+                    s.Status,
+                    s.Comment,
+                    s.CreatedAt,
+                    s.ReviewedAt,
+                    s.Reason,
+                    payload = JsonSerializer.Deserialize<JsonElement>(s.Payload)
+                }),
+            reports = await db.Reports.AsNoTracking().Where(r => r.ReporterId == user.Id).OrderBy(r => r.CreatedAt)
+                .Select(r => new
+                {
+                    r.Id,
+                    r.TargetType,
+                    r.TargetId,
+                    r.Reason,
+                    r.Text,
+                    r.ContentUrl,
+                    r.Declaration,
+                    r.Status,
+                    r.CreatedAt,
+                    r.HandledAt,
+                    r.StatementOfReasons
+                }).ToListAsync(ct),
+            notifications = await db.Notifications.AsNoTracking().Where(n => n.UserId == user.Id).OrderBy(n => n.CreatedAt).ToListAsync(ct),
             exportedAt = clock.GetUtcNow()
         };
         return Results.File(JsonSerializer.SerializeToUtf8Bytes(data, JsonSerializerOptions.Web),
@@ -109,9 +140,15 @@ internal static class AccountEndpoints
             return Results.Unauthorized();
         }
         var placeIds = await db.TagVotes.Where(v => v.UserId == user.Id).Select(v => v.PlaceId)
-            .Union(db.Reviews.Where(r => r.UserId == user.Id).Select(r => r.PlaceId)).ToArrayAsync(ct);
+            .Union(db.Reviews.Where(r => r.UserId == user.Id).Select(r => r.PlaceId))
+            .Union(db.Places.Where(p => p.CreatedBy == user.Id).Select(p => p.Id)).ToArrayAsync(ct);
         var locked = await aggregation.LockPlaces(placeIds, ct);
         await photoCleanup.DeleteAccountPhotos(user.Id, ct);
+        await db.Places.Where(p => p.CreatedBy == user.Id && p.Status == PlaceStatus.Pending).ExecuteDeleteAsync(ct);
+        await db.Reports.Where(r => r.ReporterId == user.Id)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(r => r.ReporterId, (Guid?)null)
+                .SetProperty(r => r.Text, (string?)null).SetProperty(r => r.ReporterEmail, (string?)null)
+                .SetProperty(r => r.ContentUrl, (string?)null), ct);
         var result = await users.DeleteAsync(user);
         if (!result.Succeeded)
         {
@@ -119,7 +156,8 @@ internal static class AccountEndpoints
         }
         if (locked.Count > 0)
         {
-            await aggregation.Refresh([.. locked], clock.GetUtcNow(), ct);
+            var retained = await db.Places.Where(p => locked.Contains(p.Id)).Select(p => p.Id).ToArrayAsync(ct);
+            if (retained.Length != 0) await aggregation.Refresh(retained, clock.GetUtcNow(), ct);
         }
         await tx.CommitAsync(ct);
         await signIn.SignOutAsync();

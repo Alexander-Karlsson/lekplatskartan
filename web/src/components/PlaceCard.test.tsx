@@ -24,6 +24,8 @@ it('formats common OSM facts in Swedish with attribution and directions', () => 
   expect(screen.getByText('Sand')).toBeVisible();
   expect(screen.getAllByText('Ja')).toHaveLength(2);
   expect(screen.getByText('© OpenStreetMap contributors (ODbL)')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Föreslå ändring' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Rapportera' })).toBeVisible();
   const link = screen.getByRole('link', { name: 'Vägbeskrivning' });
   expect(link).toHaveAttribute('target', '_blank');
   expect(link).toHaveAttribute('href', 'https://www.google.com/maps/dir/?api=1&destination=58.31,12.22');

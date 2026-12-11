@@ -39,6 +39,10 @@ namespace Lekplatskartan.Api.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("access_failed_count");
 
+                    b.Property<DateTimeOffset?>("BannedUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("banned_until");
+
                     b.Property<string>("ConcurrencyStamp")
                         .IsConcurrencyToken()
                         .HasColumnType("text")
@@ -101,6 +105,10 @@ namespace Lekplatskartan.Api.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("security_stamp");
 
+                    b.Property<bool>("TemporarilyHidden")
+                        .HasColumnType("boolean")
+                        .HasColumnName("temporarily_hidden");
+
                     b.Property<bool>("TwoFactorEnabled")
                         .HasColumnType("boolean")
                         .HasColumnName("two_factor_enabled");
@@ -144,6 +152,253 @@ namespace Lekplatskartan.Api.Data.Migrations
                     b.ToTable("favorites", (string)null);
                 });
 
+            modelBuilder.Entity("Lekplatskartan.Api.Community.ContentReport", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ContentUrl")
+                        .HasColumnType("text")
+                        .HasColumnName("content_url");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("Declaration")
+                        .HasColumnType("boolean")
+                        .HasColumnName("declaration");
+
+                    b.Property<DateTimeOffset?>("HandledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("handled_at");
+
+                    b.Property<Guid?>("HandledBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("handled_by");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("ReporterEmail")
+                        .HasColumnType("text")
+                        .HasColumnName("reporter_email");
+
+                    b.Property<Guid?>("ReporterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reporter_id");
+
+                    b.Property<string>("StatementOfReasons")
+                        .HasColumnType("text")
+                        .HasColumnName("statement_of_reasons");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("target_id");
+
+                    b.Property<Guid?>("TargetOwnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("target_owner_id");
+
+                    b.Property<string>("TargetType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("target_type");
+
+                    b.Property<string>("Text")
+                        .HasColumnType("text")
+                        .HasColumnName("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HandledBy");
+
+                    b.HasIndex("ReporterId");
+
+                    b.HasIndex("TargetOwnerId");
+
+                    b.HasIndex("Status", "TargetType", "TargetId");
+
+                    b.HasIndex("TargetType", "TargetId", "ReporterId")
+                        .IsUnique()
+                        .HasFilter("reporter_id IS NOT NULL");
+
+                    b.ToTable("reports", (string)null);
+                });
+
+            modelBuilder.Entity("Lekplatskartan.Api.Community.EditSuggestion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Comment")
+                        .HasColumnType("text")
+                        .HasColumnName("comment");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("MatchKey")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("match_key");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("payload");
+
+                    b.Property<Guid>("PlaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("place_id");
+
+                    b.Property<string>("Reason")
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reviewed_at");
+
+                    b.Property<Guid?>("ReviewedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reviewed_by");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReviewedBy");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("Status", "CreatedAt");
+
+                    b.HasIndex("PlaceId", "Status", "Kind", "MatchKey");
+
+                    b.ToTable("edit_suggestions", (string)null);
+                });
+
+            modelBuilder.Entity("Lekplatskartan.Api.Community.ModerationAction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("action");
+
+                    b.Property<Guid?>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Details")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("details");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("target_id");
+
+                    b.Property<string>("TargetType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("target_type");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorId");
+
+                    b.HasIndex("CreatedAt", "Id");
+
+                    b.HasIndex("TargetType", "TargetId", "CreatedAt");
+
+                    b.ToTable("moderation_actions", (string)null);
+                });
+
+            modelBuilder.Entity("Lekplatskartan.Api.Community.Notification", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("body");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Link")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("link");
+
+                    b.Property<DateTimeOffset?>("ReadAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("read_at");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("title");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "ReadAt", "CreatedAt");
+
+                    b.ToTable("notifications", (string)null);
+                });
+
             modelBuilder.Entity("Lekplatskartan.Api.Community.PlaceAggregate", b =>
                 {
                     b.Property<Guid>("PlaceId")
@@ -174,6 +429,53 @@ namespace Lekplatskartan.Api.Data.Migrations
                         .HasFilter("rating_count > 0");
 
                     b.ToTable("place_aggregates", (string)null);
+                });
+
+            modelBuilder.Entity("Lekplatskartan.Api.Community.PlaceSubmission", b =>
+                {
+                    b.Property<Guid>("PlaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("place_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("payload");
+
+                    b.Property<string>("Reason")
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reviewed_at");
+
+                    b.Property<Guid?>("ReviewedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reviewed_by");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("PlaceId");
+
+                    b.HasIndex("ReviewedBy");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("Status", "CreatedAt");
+
+                    b.ToTable("place_submissions", (string)null);
                 });
 
             modelBuilder.Entity("Lekplatskartan.Api.Community.Review", b =>
@@ -239,7 +541,7 @@ namespace Lekplatskartan.Api.Data.Migrations
 
                             t.HasCheckConstraint("ck_reviews_rating", "rating BETWEEN 1 AND 5");
 
-                            t.HasCheckConstraint("ck_reviews_status", "status IN ('published', 'hidden')");
+                            t.HasCheckConstraint("ck_reviews_status", "status IN ('published', 'hidden', 'temporarily_hidden')");
                         });
                 });
 
@@ -630,43 +932,6 @@ namespace Lekplatskartan.Api.Data.Migrations
                     b.ToTable("photo_blob_deletions", (string)null);
                 });
 
-            modelBuilder.Entity("Lekplatskartan.Api.Photos.PhotoReport", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.Property<Guid>("PhotoId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("photo_id");
-
-                    b.Property<string>("Reason")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("reason");
-
-                    b.Property<string>("Text")
-                        .HasColumnType("text")
-                        .HasColumnName("text");
-
-                    b.Property<Guid?>("UserId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("user_id");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("PhotoId");
-
-                    b.HasIndex("UserId");
-
-                    b.ToTable("photo_reports", (string)null);
-                });
-
             modelBuilder.Entity("Lekplatskartan.Api.Photos.PhotoUpload", b =>
                 {
                     b.Property<Guid>("Key")
@@ -847,6 +1112,14 @@ namespace Lekplatskartan.Api.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("google_place_id_checked_at");
 
+                    b.Property<Point>("ImportedLocation")
+                        .HasColumnType("geography(Point,4326)")
+                        .HasColumnName("imported_location");
+
+                    b.Property<string>("ImportedName")
+                        .HasColumnType("text")
+                        .HasColumnName("imported_name");
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasColumnType("text")
@@ -860,6 +1133,10 @@ namespace Lekplatskartan.Api.Data.Migrations
                     b.Property<Guid?>("MergedIntoId")
                         .HasColumnType("uuid")
                         .HasColumnName("merged_into_id");
+
+                    b.Property<bool>("ModerationHidden")
+                        .HasColumnType("boolean")
+                        .HasColumnName("moderation_hidden");
 
                     b.Property<string>("MunicipalityCode")
                         .IsRequired()
@@ -909,6 +1186,8 @@ namespace Lekplatskartan.Api.Data.Migrations
                         .HasColumnName("updated_at");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CreatedBy");
 
                     b.HasIndex("Location");
 
@@ -1177,6 +1456,63 @@ namespace Lekplatskartan.Api.Data.Migrations
                     b.Navigation("Place");
                 });
 
+            modelBuilder.Entity("Lekplatskartan.Api.Community.ContentReport", b =>
+                {
+                    b.HasOne("Lekplatskartan.Api.Accounts.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("HandledBy")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Lekplatskartan.Api.Accounts.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("ReporterId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Lekplatskartan.Api.Accounts.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("TargetOwnerId")
+                        .OnDelete(DeleteBehavior.SetNull);
+                });
+
+            modelBuilder.Entity("Lekplatskartan.Api.Community.EditSuggestion", b =>
+                {
+                    b.HasOne("Lekplatskartan.Domain.Place", "Place")
+                        .WithMany()
+                        .HasForeignKey("PlaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Lekplatskartan.Api.Accounts.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("ReviewedBy")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Lekplatskartan.Api.Accounts.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Place");
+                });
+
+            modelBuilder.Entity("Lekplatskartan.Api.Community.ModerationAction", b =>
+                {
+                    b.HasOne("Lekplatskartan.Api.Accounts.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.SetNull);
+                });
+
+            modelBuilder.Entity("Lekplatskartan.Api.Community.Notification", b =>
+                {
+                    b.HasOne("Lekplatskartan.Api.Accounts.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Lekplatskartan.Api.Community.PlaceAggregate", b =>
                 {
                     b.HasOne("Lekplatskartan.Domain.Place", null)
@@ -1184,6 +1520,28 @@ namespace Lekplatskartan.Api.Data.Migrations
                         .HasForeignKey("Lekplatskartan.Api.Community.PlaceAggregate", "PlaceId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Lekplatskartan.Api.Community.PlaceSubmission", b =>
+                {
+                    b.HasOne("Lekplatskartan.Domain.Place", "Place")
+                        .WithOne()
+                        .HasForeignKey("Lekplatskartan.Api.Community.PlaceSubmission", "PlaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Lekplatskartan.Api.Accounts.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("ReviewedBy")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Lekplatskartan.Api.Accounts.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Place");
                 });
 
             modelBuilder.Entity("Lekplatskartan.Api.Community.Review", b =>
@@ -1251,20 +1609,6 @@ namespace Lekplatskartan.Api.Data.Migrations
                     b.Navigation("Place");
                 });
 
-            modelBuilder.Entity("Lekplatskartan.Api.Photos.PhotoReport", b =>
-                {
-                    b.HasOne("Lekplatskartan.Api.Photos.Photo", null)
-                        .WithMany()
-                        .HasForeignKey("PhotoId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("Lekplatskartan.Api.Accounts.AppUser", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.SetNull);
-                });
-
             modelBuilder.Entity("Lekplatskartan.Api.Photos.PhotoUpload", b =>
                 {
                     b.HasOne("Lekplatskartan.Domain.Place", null)
@@ -1282,6 +1626,11 @@ namespace Lekplatskartan.Api.Data.Migrations
 
             modelBuilder.Entity("Lekplatskartan.Domain.Place", b =>
                 {
+                    b.HasOne("Lekplatskartan.Api.Accounts.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Lekplatskartan.Domain.Place", null)
                         .WithMany()
                         .HasForeignKey("MergedIntoId")

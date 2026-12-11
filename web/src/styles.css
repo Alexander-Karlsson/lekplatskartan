@@ -9,3 +9,5 @@
 @import './styles/reviews.css';
 @import './styles/place-page.css';
 @import './styles/photos.css';
+@import "./styles/moderation.css";
+@import "./styles/community-add.css";

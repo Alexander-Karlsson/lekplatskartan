@@ -39,6 +39,8 @@ internal sealed class SpaSeoMiddleware(RequestDelegate next)
         var page = segments switch
         {
             [""] => HomePage(urls),
+            ["", "rapportera"] => new Page("Rapportera innehåll | Lekplatskartan",
+                "Anmäl olagligt eller olämpligt innehåll på Lekplatskartan.", "/rapportera", "Rapportera innehåll", null),
             ["", "lekplats", var municipality, var place] => await PlacePage(db, urls, municipality, place, ct),
             ["", "lekplatser", var municipality] => await MunicipalityPage(db, urls, municipality, ct),
             _ => null
@@ -97,13 +99,13 @@ internal sealed class SpaSeoMiddleware(RequestDelegate next)
     private static async Task<Page> PlacePage(AppDbContext db, SiteUrls urls, string municipality, string slug, CancellationToken ct)
     {
         var row = await PlaceCatalog.ActivePlaces(db).FirstOrDefaultAsync(p => p.Place.Slug == slug, ct);
-        if (row is null || PlaceCatalog.MunicipalitySlug(row.Municipality?.Slug, row.Place.MunicipalityCode) != municipality)
+        if (row is null || PlaceCatalog.MunicipalitySlug(row.MunicipalitySlug, row.Place.MunicipalityCode) != municipality)
         {
             return Missing("Lekplatsen hittades inte", "Platsen kan ha flyttats eller tagits bort.");
         }
 
         var place = row.Place;
-        var location = row.Municipality?.Name ?? (municipality == "okand" ? "okänd kommun" : $"kommun {municipality}");
+        var location = row.MunicipalityName ?? (municipality == "okand" ? "okänd kommun" : $"kommun {municipality}");
         var facts = await db.PlaceSourceFacts.AsNoTracking().Where(f => f.PlaceId == place.Id && f.Source == "osm").ToListAsync(ct);
         var osm = TagTaxonomy.SourceFacts(facts);
         var consensus = Aggregation.Read(row.Aggregate?.TagConsensus);
@@ -149,17 +151,17 @@ internal sealed class SpaSeoMiddleware(RequestDelegate next)
                 ["latitude"] = place.Location.Y,
                 ["longitude"] = place.Location.X
             },
-            ["containedInPlace"] = row.Municipality is null ? null : new Dictionary<string, object>
+            ["containedInPlace"] = row.MunicipalityName is null ? null : new Dictionary<string, object>
             {
                 ["@type"] = "AdministrativeArea",
-                ["name"] = row.Municipality.Name,
+                ["name"] = row.MunicipalityName,
                 ["url"] = urls.Absolute(PlaceCatalog.MunicipalityPath(municipality))
             },
             ["address"] = new Dictionary<string, object?>
             {
                 ["@type"] = "PostalAddress",
                 ["streetAddress"] = place.AddressText,
-                ["addressLocality"] = row.Municipality?.Name,
+                ["addressLocality"] = row.MunicipalityName,
                 ["addressCountry"] = "SE"
             },
             ["amenityFeature"] = TagTaxonomy.All.SelectMany(tag => Amenities(tag, osm, consensus))

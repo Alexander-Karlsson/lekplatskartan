@@ -62,7 +62,7 @@ public sealed partial class AccountTests
         {
             Assert.Equal(HttpStatusCode.BadRequest, missingCsrf.StatusCode);
         }
-        using (var approval = await Mutate(moderator, HttpMethod.Post, moderatorPath + "/approve"))
+        using (var approval = await Mutate(moderator, HttpMethod.Post, moderatorPath + "/approve", new { reason = "Bilden är granskad" }))
         {
             Assert.Equal(HttpStatusCode.NoContent, approval.StatusCode);
         }
@@ -94,7 +94,7 @@ public sealed partial class AccountTests
         Assert.Equal("Ett testbeslut", rejected.GetProperty("rejectionReason").GetString());
         Assert.Single((await Get(anonymous, path)).EnumerateArray());
 
-        using (var report = await Mutate(anonymous, HttpMethod.Post, $"/api/photos/{id}/reports", new { reason = "visar_barn", text = "Kontrollera bilden" }))
+        using (var report = await Mutate(anonymous, HttpMethod.Post, $"/api/photos/{id}/reports", new { reason = "visar_barn", text = "Kontrollera bilden", declaration = true }))
         {
             Assert.Equal(HttpStatusCode.NoContent, report.StatusCode);
         }
@@ -121,7 +121,7 @@ public sealed partial class AccountTests
         await using var verify = app.Services.CreateAsyncScope();
         var db = verify.ServiceProvider.GetRequiredService<AppDbContext>();
         Assert.False(await db.Photos.AnyAsync(p => p.UserId == ownerId, Ct));
-        Assert.False(await db.PhotoReports.AnyAsync(p => p.PhotoId == id, Ct));
+        Assert.Null((await db.Reports.SingleAsync(p => p.TargetType == "photo" && p.TargetId == id, Ct)).TargetOwnerId);
         Assert.False(await db.PhotoUploads.AnyAsync(p => p.UserId == ownerId, Ct));
     }
 
@@ -229,7 +229,7 @@ public sealed partial class AccountTests
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var before = await db.Photos.AsNoTracking().SingleAsync(p => p.Id == id, Ct);
 
-        using var blur = await Mutate(admin, HttpMethod.Post, $"/api/moderation/photos/{id}/blur");
+        using var blur = await Mutate(admin, HttpMethod.Post, $"/api/moderation/photos/{id}/blur", new { reason = "Ansikten ska döljas" });
         Assert.Equal(HttpStatusCode.NoContent, blur.StatusCode);
         var current = await db.Photos.AsNoTracking().SingleAsync(p => p.Id == id, Ct);
         Assert.Equal(1, current.ReviewRevision);
@@ -237,7 +237,7 @@ public sealed partial class AccountTests
         var listing = $"/api/places/{place}/photos";
         Assert.Empty((await Get(visitor, listing)).EnumerateArray());
 
-        using var approve = await Mutate(admin, HttpMethod.Post, $"/api/moderation/photos/{id}/approve");
+        using var approve = await Mutate(admin, HttpMethod.Post, $"/api/moderation/photos/{id}/approve", new { reason = "Bilden är granskad" });
         Assert.Equal(HttpStatusCode.NoContent, approve.StatusCode);
         Assert.Single((await Get(visitor, listing)).EnumerateArray());
         using var result = SKBitmap.Decode(root.File(true, PhotoMedia.PublicKey(current, 1600)));
@@ -261,7 +261,7 @@ public sealed partial class AccountTests
         using var root = new PhotoRoot();
         IReadOnlyList<SKRect>? faces = face is null ? null : face.Value ? [new SKRect(36, 12, 92, 82)] : [];
         await using var app = await StartPhotos(root, new FaceStub(faces), builder => builder
-            .UseSetting("Photos:FacePolicy", policy).UseSetting("Media:BaseUrl", "https://img.example.test/photos"));
+            .UseSetting("Community:TrustedAccountAgeDays", "0").UseSetting("Photos:FacePolicy", policy).UseSetting("Media:BaseUrl", "https://img.example.test/photos"));
         using var owner = Client(app);
         using var visitor = Client(app);
         var user = await RegisterAndLogin(owner, app, Email());
@@ -277,7 +277,8 @@ public sealed partial class AccountTests
             UserId = user,
             PlaceId = place,
             CreatedAt = DateTimeOffset.UtcNow,
-            ProcessedAt = DateTimeOffset.UtcNow
+            ProcessedAt = DateTimeOffset.UtcNow,
+            ModeratedAt = DateTimeOffset.UtcNow
         }));
         await db.SaveChangesAsync(Ct);
 

@@ -26,6 +26,7 @@ function mockApi(account: Account | null, extra?: (path: string, init?: RequestI
     if (path === '/api/auth/providers') return Response.json({ google: false });
     if (path === '/api/auth/csrf') return Response.json({ token: 'test-antiforgery' });
     if (path === '/api/me/favorites') return Response.json([]);
+    if (path === '/api/me/notifications?page=1') return Response.json({ items: [], unread: 0, hasMore: false });
     throw new Error(`Unexpected request for ${path}`);
   });
   vi.stubGlobal('fetch', fetcher);

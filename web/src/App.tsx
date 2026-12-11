@@ -1,9 +1,11 @@
 import { addTransitionType, startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation, useMatch, useNavigate, useSearchParams } from 'react-router';
+import { Link, useLocation, useMatch, useNavigate, useSearchParams } from 'react-router';
 import { AppBar } from './components/AppBar';
 import { FavoriteAction } from './accounts/Favorites';
 import { useAuth } from './accounts/auth';
-import { ApiError } from './accounts/api';
+import { AddPlace, AddPlaceButton, coordinatePair } from './community/AddPlace';
+import { PhotoDialog } from './photos/PhotoDialog';
+import { ApiError, withReturnUrl } from './accounts/api';
 import { PlaceFilters } from './community/PlaceFilters';
 import { useDocumentTitle } from './community/useDocumentTitle';
 import { useTranslation } from 'react-i18next';
@@ -36,6 +38,39 @@ export function App() {
   const [position, setPosition] = useState<Position | null>(null);
   const [target, setTarget] = useState<{ position: Position; zoom: number } | null>(null);
   const [locationStatus, setLocationStatus] = useState<'pending' | 'denied' | 'unavailable'>();
+  const [addMode, setAddMode] = useState(false);
+  const [addLogin, setAddLogin] = useState(false);
+  const [draftLat, setDraftLat] = useState('');
+  const [draftLon, setDraftLon] = useState('');
+  const [draftLocationError, setDraftLocationError] = useState(false);
+  const [draftTarget, setDraftTarget] = useState<{ position: Position; zoom: number } | null>(null);
+  const addControl = useRef<HTMLDivElement>(null);
+  const addSession = useRef(0);
+
+  function pickPosition([x, y]: Position) {
+    setDraftLon(x.toFixed(6));
+    setDraftLat(y.toFixed(6));
+  }
+
+  function locateDraft() {
+    setDraftLocationError(false);
+    if (!navigator.geolocation) { setDraftLocationError(true); return; }
+    const session = addSession.current;
+    navigator.geolocation.getCurrentPosition(({ coords }) => {
+      if (session !== addSession.current) return;
+      const point: Position = [coords.longitude, coords.latitude];
+      pickPosition(point);
+      setDraftTarget({ position: point, zoom: 16 });
+    }, () => { if (session === addSession.current) setDraftLocationError(true); }, { timeout: 10000 });
+  }
+
+  function closeAdd() {
+    addSession.current++;
+    setAddMode(false);
+    setDraftTarget(null);
+    requestAnimationFrame(() => addControl.current?.querySelector('button')?.focus());
+  }
+
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const updateViewport = useCallback((next: typeof viewport) => {
@@ -107,10 +142,21 @@ export function App() {
       <AppBar showSearch />
       <main className="workspace" data-snap={snap}>
         <MapView ref={map} initialBounds={pilotBounds} features={mapPlaces} selectedId={detail.data?.id ?? selectedId}
-          mobile={mobile} target={mapTarget} onViewport={updateViewport} onSelect={id => {
+          mobile={mobile} target={addMode ? draftTarget : mapTarget}
+          pick={addMode ? { position: coordinatePair(draftLon, draftLat), onPick: pickPosition } : undefined} onViewport={updateViewport} onSelect={id => {
             const place = mapPlaces.features.find(feature => feature.properties.id === id);
             if (place) selectPlace(place);
           }} onRotate={setBearing} />
+        {addMode ? <AddPlace lat={draftLat} lon={draftLon}
+          onChange={(x, y) => { setDraftLon(x); setDraftLat(y); }} onLocate={locateDraft}
+          locationError={draftLocationError} onClose={closeAdd} /> : <>
+        <div className="add-place-control" ref={addControl}><AddPlaceButton onClick={() => {
+          if (!user) { setAddLogin(true); return; }
+          setDraftLat('');
+          setDraftLon('');
+          setDraftLocationError(false);
+          setAddMode(true);
+        }} /></div>
         <PlaceFilters filters={filters} onChange={setFilters} />
         <PlacesPanel places={list} centre={viewport.centre} distances={distances} municipalities={municipalities.data}
           truncated={!position && mapPlaces.truncated} status={position ? nearby.status : places.status}
@@ -125,6 +171,12 @@ export function App() {
         <MapControls onZoomIn={() => map.current?.zoomIn()} onZoomOut={() => map.current?.zoomOut()}
           onResetNorth={() => map.current?.resetNorth()} onLocate={locate} bearing={bearing}
           locating={locationStatus === 'pending'} />
+        </>}
+        {addLogin && <PhotoDialog title={t('moderation.add')} onClose={() => setAddLogin(false)}>
+          <p>{t('moderation.addLogin')}</p>
+          <Link className="button moderation-primary"
+            to={withReturnUrl('/logga-in', location.pathname + location.search)}>{t('account.login')}</Link>
+        </PhotoDialog>}
       </main>
     </div>
   );

@@ -19,9 +19,38 @@ public static class PlaceEndpoints
     {
         app.MapGet("/api/places", InBounds);
         app.MapGet("/api/places/nearby", Nearby);
+        app.MapGet("/api/places/search", Search);
         app.MapGet("/api/places/{idOrSlug}", Details);
         app.MapGet("/api/municipalities", Municipalities);
         app.MapGet("/api/municipalities/{slug}", PlaceCatalog.MunicipalityDetails);
+    }
+
+    private static async Task<IResult> Search(string? q, AppDbContext db, CancellationToken ct)
+    {
+        if (q?.Trim() is not { Length: >= 2 and <= 120 } query || query.Contains('\0')) return Results.Ok(Array.Empty<object>());
+        var term = query.ToLowerInvariant();
+        var rows = await PlaceCatalog.ActivePlaces(db)
+            .Where(p => p.Place.Name.ToLower().Contains(term) || p.Place.Slug == query ||
+                p.MunicipalityName != null && p.MunicipalityName.ToLower().Contains(term))
+            .OrderByDescending(p => p.Place.Slug == query || p.Place.Name.ToLower() == term)
+            .ThenBy(p => p.Place.Name).ThenBy(p => p.Place.Id).Take(20)
+            .Select(p => new
+            {
+                p.Place.Id,
+                p.Place.Name,
+                p.Place.Slug,
+                p.Place.MunicipalityCode,
+                p.MunicipalityName,
+                p.MunicipalitySlug
+            }).ToListAsync(ct);
+        return Results.Ok(rows.Select(p => new
+        {
+            p.Id,
+            p.Name,
+            p.Slug,
+            Municipality = p.MunicipalityName,
+            url = PlaceCatalog.PlacePath(PlaceCatalog.MunicipalitySlug(p.MunicipalitySlug, p.MunicipalityCode), p.Slug)
+        }));
     }
 
     private static async Task<IResult> InBounds(AppDbContext db, string? bbox, string? kinds, string? facts,
@@ -129,7 +158,7 @@ public static class PlaceEndpoints
         }
 
         var p = place.Place;
-        var municipalitySlug = PlaceCatalog.MunicipalitySlug(place.Municipality?.Slug, p.MunicipalityCode);
+        var municipalitySlug = PlaceCatalog.MunicipalitySlug(place.MunicipalitySlug, p.MunicipalityCode);
         if (municipality is not null && (municipality != municipalitySlug || idOrSlug != p.Slug))
         {
             return Results.NotFound();
@@ -155,8 +184,11 @@ public static class PlaceEndpoints
             lon = p.Location.X,
             p.MunicipalityCode,
             municipalitySlug,
-            municipalityName = place.Municipality?.Name,
+            place.MunicipalityName,
             p.AddressText,
+            description = p.Source == PlaceSource.User ? await db.PlaceSubmissions.Where(s => s.PlaceId == p.Id)
+                .Select(s => s.Payload).SingleOrDefaultAsync(ct) is { } submission
+                    ? JsonSerializer.Deserialize<DescriptionPayload>(submission, JsonSerializerOptions.Web)?.Description : null : null,
             source = Wire(p.Source),
             p.SourceRef,
             p.SourceLicense,
@@ -363,6 +395,8 @@ public static class PlaceEndpoints
     private sealed record PlaceCollection(string Type, IEnumerable<PlaceFeature> Features, bool Truncated);
     private sealed record PlaceFeature(string Type, Guid Id, PointGeometry Geometry, PlaceProperties Properties);
     private sealed record PointGeometry(string Type, double[] Coordinates);
+    private sealed record DescriptionPayload(string? Description);
+
     private sealed record PlaceProperties(Guid Id, string Slug, string Name, string Kind, string MunicipalityCode, string Source,
         string MunicipalitySlug, [property: JsonPropertyName("rating_avg")] decimal? RatingAvg,
         [property: JsonPropertyName("rating_count")] int RatingCount, IReadOnlyDictionary<string, TagMatch> TagMatches);

@@ -181,19 +181,22 @@ public sealed partial class ImportService(AppDbContext db)
         writer.WriteString("licenseUrl", "https://opendatacommons.org/licenses/odbl/1-0/");
         writer.WriteString("attribution", OsmAttribution);
         writer.WriteStartArray("features");
-        var places = db.Places.AsNoTracking().Where(p => p.Source == PlaceSource.Osm && p.Status == PlaceStatus.Active)
+        var places = db.Places.AsNoTracking().Where(p => p.Source == PlaceSource.Osm &&
+            (p.Status == PlaceStatus.Active || p.Status == PlaceStatus.Closed || p.Status == PlaceStatus.Merged ||
+             p.Status == PlaceStatus.TemporarilyHidden || p.ModerationHidden))
             .Include(p => p.Facts.Where(f => f.Source == "osm")).OrderBy(p => p.Id).AsAsyncEnumerable();
         await foreach (var place in places)
         {
+            var sourceLocation = place.ImportedLocation ?? place.Location;
             JsonSerializer.Serialize(writer, new
             {
                 type = "Feature",
                 id = place.SourceRef,
-                geometry = new { type = "Point", coordinates = new[] { place.Location.X, place.Location.Y } },
+                geometry = new { type = "Point", coordinates = new[] { sourceLocation.X, sourceLocation.Y } },
                 properties = new
                 {
                     place.Slug,
-                    place.Name,
+                    name = place.ImportedName ?? place.Name,
                     kind = JsonNamingPolicy.SnakeCaseLower.ConvertName(place.Kind.ToString()),
                     municipalityCode = place.MunicipalityCode,
                     sourceRef = place.SourceRef,
@@ -227,14 +230,17 @@ public sealed partial class ImportService(AppDbContext db)
             SourceAttribution = attribution,
             CreatedAt = run.StartedAt
         };
-        var slug = place.Name != candidate.Name || place.MunicipalityCode != candidate.MunicipalityCode ||
+        var sourceName = place.ImportedName ?? place.Name;
+        var sourceLocation = place.ImportedLocation ?? place.Location;
+        var slug = sourceName != candidate.Name || place.MunicipalityCode != candidate.MunicipalityCode ||
             place.Slug.Length == 0
             ? UniqueSlug(candidate.Name, municipality, candidate.SourceRef, value =>
                 slugOwners.TryGetValue(value, out var owner) && owner != place.Id)
             : place.Slug;
 
-        var changed = inserted || place.Status != PlaceStatus.Active || place.Name != candidate.Name ||
-            place.Kind != candidate.Kind || !place.Location.EqualsExact(candidate.Location) ||
+        var sourceHidden = place.Status == PlaceStatus.Hidden && !place.ModerationHidden;
+        var changed = inserted || sourceHidden || sourceName != candidate.Name ||
+            place.Kind != candidate.Kind || !sourceLocation.EqualsExact(candidate.Location) ||
             !(place.Area?.EqualsExact(candidate.Area) ?? candidate.Area is null) ||
             place.MunicipalityCode != candidate.MunicipalityCode || place.SourceLicense != license ||
             place.SourceAttribution != attribution;
@@ -253,12 +259,14 @@ public sealed partial class ImportService(AppDbContext db)
 
         slugOwners[slug] = place.Id;
         place.Slug = slug;
-        place.Name = candidate.Name;
+        if (place.ImportedName is null) place.Name = candidate.Name;
+        else place.ImportedName = candidate.Name;
         place.Kind = candidate.Kind;
-        place.Location = candidate.Location;
+        if (place.ImportedLocation is null) place.Location = candidate.Location;
+        else place.ImportedLocation = candidate.Location;
         place.Area = candidate.Area;
         place.MunicipalityCode = candidate.MunicipalityCode;
-        place.Status = PlaceStatus.Active;
+        if (sourceHidden) place.Status = PlaceStatus.Active;
         place.SourceLicense = license;
         place.SourceAttribution = attribution;
         place.SourceImportedAt = run.StartedAt;

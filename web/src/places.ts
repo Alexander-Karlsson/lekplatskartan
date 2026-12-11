@@ -42,6 +42,7 @@ export interface FactGroup {
   values: { key: string; value: string; importedAt: string }[];
 }
 export type PlaceDetails = Place & {
+  description?: string | null;
   lat: number;
   lon: number;
   municipalityName: string | null;

@@ -1,12 +1,16 @@
 export class ApiError extends Error {
-  constructor(public readonly status: number) {
+  constructor(public readonly status: number, public readonly problem?: Record<string, unknown>) {
     super(`API returned ${status}`);
   }
 }
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, { ...init, credentials: 'same-origin' });
-  if (!response.ok) throw new ApiError(response.status);
+  if (!response.ok) {
+    const problem = response.headers.get('content-type')?.includes('application/problem+json')
+      ? await response.json().catch(() => undefined) as Record<string, unknown> | undefined : undefined;
+    throw new ApiError(response.status, problem);
+  }
   if (response.status === 204 || response.status === 202) return undefined as T;
   return response.json();
 }

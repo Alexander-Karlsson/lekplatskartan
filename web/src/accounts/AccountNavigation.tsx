@@ -1,18 +1,21 @@
-import { Camera, Heart, LogOut, UserRound } from 'lucide-react';
-import { useMutation } from '@tanstack/react-query';
+import { Bell, Heart, LogOut, Shield, UserRound } from 'lucide-react';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { canModeratePhotos, useAuth } from './auth';
+import { notificationsQuery } from '../community/moderationApi';
+import { canModerate, useAuth } from './auth';
 import { mutate, withReturnUrl } from './api';
-
-
 export function AccountNavigation() {
   const { t } = useTranslation();
   const { user, isPending, setUser } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const loginUrl = ['/', '/profil', '/favoriter', '/moderering/foton'].includes(location.pathname) || location.pathname.startsWith('/lekplats/')
+  const loginUrl = ['/', '/profil', '/favoriter', '/notiser', '/moderering', '/moderering/logg', '/moderering/foton', '/rapportera'].includes(location.pathname)
+    || location.pathname.startsWith('/lekplats/')
     ? withReturnUrl('/logga-in', location.pathname + location.search) : '/logga-in';
+  const { data: notifications } = useQuery(notificationsQuery(user?.id));
+  const unread = notifications?.unread ?? 0;
+  const unreadLabel = unread ? t('moderation.unread', { count: unread }) : undefined;
   const logout = useMutation({
     mutationFn: () => mutate('/api/auth/logout', 'POST'),
     onSuccess: async () => {
@@ -31,11 +34,18 @@ export function AccountNavigation() {
         event.currentTarget.querySelector('summary')?.focus();
       }
     }}>
-      <summary aria-label={t('account.accountMenu', { name: user.displayName })}>{initials}</summary>
+      <summary aria-label={t('account.accountMenu', { name: user.displayName })} title={unreadLabel}>
+        {initials}
+        {unread > 0 && <span className="notification-badge" aria-hidden="true">{unread}</span>}
+      </summary>
       <div className="account-menu-links glass glass-strong">
         <Link to="/profil"><UserRound size={17} aria-hidden="true" />{t('account.profile')}</Link>
         <Link to="/favoriter"><Heart size={17} aria-hidden="true" />{t('account.favorites')}</Link>
-        {canModeratePhotos(user) && <Link to="/moderering/foton"><Camera size={17} aria-hidden="true" />Fotogranskning</Link>}
+        <Link to="/notiser" aria-label={unreadLabel && `${t('moderation.notifications')}, ${unreadLabel}`}>
+          <Bell size={17} aria-hidden="true" />{t('moderation.notifications')}
+          {unread > 0 && <span className="notification-badge" aria-hidden="true">{unread}</span>}
+        </Link>
+        {canModerate(user) && <Link to="/moderering"><Shield size={17} aria-hidden="true" />{t('moderation.title')}</Link>}
         <button type="button" disabled={logout.isPending} onClick={() => logout.mutate()}><LogOut size={17} aria-hidden="true" />{t('account.logout')}</button>
         {logout.isError && <p role="alert">{t('account.error')}</p>}
       </div>

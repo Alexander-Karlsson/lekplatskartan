@@ -1,8 +1,10 @@
 import { communitySv } from './communitySv';
+import { moderationSv } from './moderationSv';
 import { accountsSv } from './accountsSv';
 
 export const sv = {
   community: communitySv,
+  moderation: moderationSv,
   account: accountsSv,
   title: 'Lekplatskartan',
   search: 'Sök lekplats eller ort – kommer snart',

@@ -487,8 +487,16 @@ public sealed partial class AccountTests(PostgisFixture postgis) : IClassFixture
         SourceAttribution = "Test"
     };
 
-    private sealed class CapturedEmail : IEmailSender<AppUser>
+    private sealed class CapturedEmail : IModerationEmailSender
     {
+        public List<(string Email, string Subject, string Body)> ModerationMail { get; } = [];
+        public bool FailModerationMail { get; set; }
+        public Task SendModerationAsync(string email, string subject, string body)
+        {
+            ModerationMail.Add((email, subject, body));
+            return FailModerationMail ? Task.FromException(new InvalidOperationException("Test mail failure")) : Task.CompletedTask;
+        }
+
         public Dictionary<string, string> Links { get; } = [];
 
         public Task SendConfirmationLinkAsync(AppUser user, string email, string confirmationLink)

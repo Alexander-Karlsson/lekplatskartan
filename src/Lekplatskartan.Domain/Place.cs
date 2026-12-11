@@ -10,6 +10,9 @@ public sealed class Place
     public required string Name { get; set; }
     public PlaceKind Kind { get; set; } = PlaceKind.Playground;
     public required Point Location { get; set; }
+    public string? ImportedName { get; set; }
+    public Point? ImportedLocation { get; set; }
+    public bool ModerationHidden { get; set; }
     public Polygon? Area { get; set; }
     public required string MunicipalityCode { get; set; }
     public string? AddressText { get; set; }
@@ -40,6 +43,7 @@ public enum PlaceStatus
     Active,
     Pending,
     Hidden,
+    TemporarilyHidden,
     Closed,
     Merged
 }

@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Lekplatskartan.Api.Data;
+using Lekplatskartan.Api.Community;
 using Microsoft.EntityFrameworkCore;
 
 namespace Lekplatskartan.Api.Photos;
@@ -12,7 +13,7 @@ public interface IPhotoProcessor
 
 public sealed class PhotoProcessor(
     AppDbContext db, IBlobStorage storage, PhotoImages images, IFaceDetector detector, PhotoOptions options,
-    PhotoCleanup cleanup, TimeProvider clock, ILogger<PhotoProcessor> logger) : IPhotoProcessor
+    PhotoCleanup cleanup, CommunityTrust trust, TimeProvider clock, ILogger<PhotoProcessor> logger) : IPhotoProcessor
 {
     public Task<bool> ProcessNext(CancellationToken ct) => ProcessQueued(null, ct);
 
@@ -100,7 +101,7 @@ public sealed class PhotoProcessor(
         photo.Flags = flags.ToJsonString();
         await PhotoImages.WriteVariants(storage, photo, bitmap, ct);
         var approved = faces is not null && (faces.Count == 0 || blurred) &&
-            await db.Photos.CountAsync(p => p.UserId == photo.UserId && p.Status == "approved", ct) >= options.TrustedApprovals;
+            await trust.Level(photo.UserId, ct) > 0;
         if (approved)
         {
             await Publish(photo, storage, ct);

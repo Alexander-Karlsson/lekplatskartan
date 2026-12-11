@@ -17,3 +17,18 @@ public sealed class DockerFactAttribute : FactAttribute
         }
     }
 }
+
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class DockerTheoryAttribute : TheoryAttribute
+{
+    public DockerTheoryAttribute(
+        [CallerFilePath] string? sourceFilePath = null,
+        [CallerLineNumber] int sourceLineNumber = 0) : base(sourceFilePath, sourceLineNumber)
+    {
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(PostgisFixture.ExternalVariable)) &&
+            !string.Equals(Environment.GetEnvironmentVariable("CI"), "true", StringComparison.OrdinalIgnoreCase))
+        {
+            SkipExceptions = [typeof(DockerUnavailableException)];
+        }
+    }
+}

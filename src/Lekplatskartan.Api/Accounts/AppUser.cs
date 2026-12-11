@@ -5,6 +5,8 @@ namespace Lekplatskartan.Api.Accounts;
 
 public sealed class AppUser : IdentityUser<Guid>
 {
+    public DateTimeOffset? BannedUntil { get; set; }
+    public bool TemporarilyHidden { get; set; }
     public string DisplayName { get; set; } = "";
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset AcceptedTermsAt { get; set; }

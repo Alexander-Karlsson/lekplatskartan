@@ -22,6 +22,7 @@ internal static class Program
                     aggregate
                     seed-demo [--users 8]
                     seed-demo-photos
+                    seed-demo-community
                     Alla kommandon accepterar --connection <anslutningssträng>.
                     """);
                 return 0;
@@ -33,7 +34,7 @@ internal static class Program
                 "osm" => new[] { "--file", "--municipalities", "--dry-run" },
                 "municipal" => ["--file", "--source-key", "--license", "--attribution", "--municipality-code"],
                 "export-odbl" => ["--output"],
-                "stats" or "aggregate" or "seed-demo-photos" => [],
+                "stats" or "aggregate" or "seed-demo-photos" or "seed-demo-community" => [],
                 "seed-demo" => ["--users"],
                 _ => throw new ArgumentException("Okänt kommando. Ange --help för hjälp.")
             };
@@ -88,6 +89,9 @@ internal static class Program
                         throw new ArgumentException("Ange 2–100 demokonton med --users.");
                     }
                     await DemoSeed.Seed(db, users);
+                    break;
+                case "seed-demo-community":
+                    await DemoCommunitySeed.Seed(db);
                     break;
                 case "seed-demo-photos":
                     await DemoPhotoSeed.Seed(connection);

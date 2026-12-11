@@ -27,7 +27,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
 
     public DbSet<Photo> Photos => Set<Photo>();
     public DbSet<PhotoUpload> PhotoUploads => Set<PhotoUpload>();
-    public DbSet<PhotoReport> PhotoReports => Set<PhotoReport>();
+    public DbSet<PlaceSubmission> PlaceSubmissions => Set<PlaceSubmission>();
+    public DbSet<EditSuggestion> EditSuggestions => Set<EditSuggestion>();
+    public DbSet<ContentReport> Reports => Set<ContentReport>();
+    public DbSet<ModerationAction> ModerationActions => Set<ModerationAction>();
+    public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<PhotoBlobDeletion> PhotoBlobDeletions => Set<PhotoBlobDeletion>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -65,6 +69,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
         place.Property(p => p.Status).HasConversion(CreateEnumConverter<PlaceStatus>());
         place.Property(p => p.Source).HasConversion(CreateEnumConverter<PlaceSource>());
         place.Property(p => p.Location).HasColumnType("geography(Point,4326)");
+        place.Property(p => p.ImportedLocation).HasColumnType("geography(Point,4326)");
+        place.HasOne<AppUser>().WithMany().HasForeignKey(p => p.CreatedBy).OnDelete(DeleteBehavior.SetNull);
         place.Property(p => p.Area).HasColumnType("geometry(Polygon,4326)");
 
         place.HasOne<Place>().WithMany().HasForeignKey(p => p.MergedIntoId).OnDelete(DeleteBehavior.Restrict);
@@ -99,6 +105,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
 
         modelBuilder.ConfigureCommunity();
         modelBuilder.ConfigurePhotos();
+        modelBuilder.ConfigureModeration();
 
         foreach (var property in modelBuilder.Model.GetEntityTypes().SelectMany(entity => entity.GetProperties()))
         {

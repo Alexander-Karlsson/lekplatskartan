@@ -315,6 +315,47 @@ timeout 120 dotnet run -c Release --project src/Lekplatskartan.Importer -- seed-
 
 Importören genererar illustrationer av lekutrustning utan människor och släpper dem under CC0. De går genom bildbearbetningen och visas på upp till sex pilotplatser, inklusive Ravinen när den finns i databasen. Ett ytterligare foto lämnas i granskningskön. Kommandot kan köras igen utan att dubbletter skapas.
 
+## Community och moderering
+
+### Lägg till plats
+Inloggade användare väljer **Lägg till plats** på kartan, sätter en nål (tryck på kartan, dra nålen, "Använd min position" eller skriv latitud/longitud med tangentbordet) och fyller i namn, typ, beskrivning och valfria taggar. `GET /api/places/duplicates?lat=&lon=` letar efter aktiva eller väntande platser inom **40 meter** (PostGIS `ST_DWithin` på `geography`). Finns det träffar visas en varning med länkar, och användaren måste kryssa i "Det är en ny plats". Servern gör samma kontroll vid `POST /api/places` och svarar `409` utan `confirmNotDuplicate=true`.
+
+Platser från nya användare får status `pending` och syns inte på kartan, i sök eller i sitemap förrän en moderator har godkänt dem. Den som skickade platsen ser den under "Mina bidrag". Betrodda användare publiceras direkt men loggas och granskas i efterhand.
+
+### ODbL-separation
+Användarnas platser sparas i `places` med `source = user` och `source_license = user-contrib`, men skrivs aldrig till `place_source_facts`. Det användaren har skrivit (namn, typ, beskrivning, taggar) ligger i `place_submissions`. Rättelser ligger i `edit_suggestions` och ändrar aldrig importerade OSM-fakta. ODbL-exporten innehåller bara data från OSM.
+
+### Rättelser
+**Föreslå ändring** på platskortet (`POST /api/places/{id}/suggestions`). Ett godkänt förslag gör följande:
+- `name`: byter visningsnamnet. Det importerade namnet sparas i `imported_name`.
+- `wrong_location`: flyttar visningspositionen. Den importerade positionen sparas i `imported_location`.
+- `closed`: sätter status `closed`.
+- `duplicate`: sätter status `merged` och `merged_into_id`.
+- `tag`: publiceras som en community-röst i `tag_votes`.
+- `other`: hanteras manuellt.
+
+Om tre oberoende betrodda användare lämnar samma förslag godkänns det automatiskt, och det loggas med systemet som aktör.
+
+### Tillitsnivåer
+En användare blir betrodd när kontot är minst `Community:TrustedAccountAgeDays` dagar gammalt (standard 7) och har tillräckligt många godkända bidrag (`Community:TrustedApprovals`, standard samma som för foton, 3). Varje rapport mot användaren som moderatorn håller med om drar av `Community:UpheldReportPenalty` (standard 2). En moderator kan stänga av en användare i 1–365 dagar (`banned_until`), och avstängda användare får `403` när de försöker skapa innehåll.
+
+### Rapporter (DSA)
+Alla rapporter går till tabellen `reports` (`target_type` review | photo | place | user) via `POST /api/reports`. Rapportknappar finns på recensioner, foton, platser och användare och använder samma tillgängliga dialog. Den publika sidan **/rapportera** ("Rapportera innehåll") är anmälningsmekanismen enligt DSA art. 16. Där kan även anonyma anmäla innehåll, med länk, beskrivning, valfri e-postadress och ett intygande om god tro. Sidan beskriver också kontaktpunkten och vad som händer sedan (svarsmål 24 h, motivering).
+
+Automatiska regler:
+- Rapporter från minst tre olika användare döljer innehållet tillfälligt och loggas i `moderation_actions` med systemet som aktör.
+- En användare kan bara rapportera samma innehåll en gång.
+- `visar_barn` på ett foto döljer fotot direkt.
+
+### Moderatorgränssnitt och audit-logg
+`/moderering` har en gemensam kö (`GET /api/moderation/queue`) som sorteras på risk: rapporter om barn först, sedan foton med ansikten, nya platser, rättelser och övriga rapporter. `/moderering/foton` finns kvar, och `/moderering/logg` visar audit-loggen (`GET /api/moderation/actions`). Ett beslut (`POST /api/moderation/{type}/{id}/decision`) kräver en motivering på minst 10 tecken. Varje beslut skrivs till `moderation_actions` och stänger relaterade rapporter med `statement_of_reasons`. Alla moderationsendpoints kräver rollen moderator eller admin. Vanliga användare får `403` och anonyma `401`.
+
+### Notiser
+När innehåll tas bort, avvisas eller döljs (även automatiskt), eller när någon stängs av, får ägaren en notis i appen på **/notiser**, med en badge för olästa i kontomenyn. Notisen innehåller motiveringen och information om hur man överklagar (DSA art. 17). Ett mejl skickas också via den vanliga e-posttjänsten. Om mejlet misslyckas gäller beslutet ändå, och felet loggas. Notiser, rapporter, inskickade platser och rättelser ingår i GDPR-exporten. När ett konto raderas tas notiserna bort och rapporterna anonymiseras.
+
+### Demodata
+`dotnet run --project src/Lekplatskartan.Importer -- seed-demo-community` lägger till några väntande platser, en rättelse och en öppen rapport i den lokala databasen, så att moderatorkön har innehåll.
+
 ## SEO
 
 Platser har adressen `/lekplats/{kommun-slug}/{plats-slug}` och kommunsidor har adressen `/lekplatser/{kommun-slug}`. När API:t serverar den byggda webbappen får startsidan, plats- och kommunsidorna egen titel, beskrivning, canonical, Open Graph, Twitter-metadata och JSON-LD. Okända plats- och kommunsidor svarar med HTTP 404 och `noindex`. Under utveckling med Vite uppdateras sidtiteln i webbläsaren.
@@ -345,7 +386,7 @@ docker-compose.yml
 - [x] PR 3 · Konton, roller och favoriter
 - [x] PR 4 · Taggar, betyg, recensioner och SEO-sidor
 - [x] PR 5 · Foton
-- [ ] PR 6 · Nya platser, rättelser, rapporter och moderering
+- [x] PR 6 · Nya platser, rättelser, rapporter och moderering
 - [ ] PR 7 · PWA, tillgänglighet och prestanda
 - [ ] PR 8 · Drift, observabilitet, lansering och eventuella Google-tillägg
 

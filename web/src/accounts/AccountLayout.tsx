@@ -16,6 +16,7 @@ export function AccountLayout({ title, children }: PropsWithChildren<{ title: st
     <footer className="account-footer">
       <Link to="/integritet">{t('account.privacy')}</Link>
       <Link to="/villkor">{t('account.terms')}</Link>
+      <Link to="/rapportera">{t('moderation.reportPage')}</Link>
     </footer>
   </div>;
 }

@@ -115,6 +115,9 @@ export function PlacesPanel({ places = [], centre, distances, municipalities, tr
                   </nav>}
                 <ApiStatus />
               </div>}
+            <footer className="account-footer">
+              <Link to="/rapportera">{t('moderation.reportPage')}</Link>
+            </footer>
           </div>
         </ViewTransition>
       </section>

@@ -97,6 +97,7 @@ it('renders published reviews and loads older entries when available', async () 
 
   expect(await screen.findByText('Bra gungor')).toBeVisible();
   expect(screen.getByText('Testförälder')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Rapportera recension' })).toBeVisible();
   expect(screen.getByText('4 av 5')).toBeVisible();
   expect(screen.getByText('2–4 år')).toBeVisible();
   expect(screen.getByText(/Besökte platsen/)).toHaveAttribute('datetime', '2024-06-08');

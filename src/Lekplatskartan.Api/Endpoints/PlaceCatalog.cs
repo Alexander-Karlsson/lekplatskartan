@@ -26,7 +26,13 @@ internal static class PlaceCatalog
         from municipality in municipalities.DefaultIfEmpty()
         join aggregate in db.PlaceAggregates on place.Id equals aggregate.PlaceId into aggregates
         from aggregate in aggregates.DefaultIfEmpty()
-        select new CatalogPlace { Place = place, Municipality = municipality, Aggregate = aggregate };
+        select new CatalogPlace
+        {
+            Place = place,
+            MunicipalityName = municipality!.Name,
+            MunicipalitySlug = municipality.Slug,
+            Aggregate = aggregate
+        };
 
     internal static string MunicipalitySlug(string? slug, string? code) =>
         slug ?? (string.IsNullOrWhiteSpace(code) ? "okand" : code.Trim());
@@ -86,7 +92,8 @@ internal static class PlaceCatalog
     internal sealed class CatalogPlace
     {
         public required Place Place { get; init; }
-        public MunicipalityRoute? Municipality { get; init; }
+        public string? MunicipalityName { get; init; }
+        public string? MunicipalitySlug { get; init; }
         public PlaceAggregate? Aggregate { get; init; }
     }
 

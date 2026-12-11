@@ -1,10 +1,12 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { decode } from 'blurhash';
 import { Camera, ChevronLeft, ChevronRight, Flag } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
-import { api, mutate, withReturnUrl } from '../accounts/api';
+import { api, withReturnUrl } from '../accounts/api';
 import { type Photo, photoStatus } from './api';
+import { ReportDialog } from '../community/ReportDialog';
+import { useTranslation } from 'react-i18next';
 import { PhotoDialog } from './PhotoDialog';
 import { UploadPhoto } from './UploadPhoto';
 
@@ -27,45 +29,10 @@ function Thumbnail({ photo }: { photo: Photo }) {
   </>;
 }
 
-const reportReasons = {
-  visar_barn: 'Visar barn',
-  olampligt: 'Olämpligt innehåll',
-  mitt_foto: 'Det är mitt foto',
-  annat: 'Annat',
-};
-
-function PhotoReport({ id, onCancel, onReported }: {
-  id: string; onCancel: () => void; onReported: (hidden: boolean) => void;
-}) {
-  const reasonInput = useRef<HTMLSelectElement>(null);
-  const report = useMutation({
-    mutationFn: (body: { reason: string; text: string }) => mutate(`/api/photos/${id}/reports`, 'POST', body),
-    onSuccess: (_, body) => onReported(body.reason === 'visar_barn'),
-  });
-  useEffect(() => { reasonInput.current?.focus(); }, []);
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const fields = new FormData(event.currentTarget);
-    report.mutate({ reason: String(fields.get('reason')), text: String(fields.get('text')) });
-  }
-  return <form className="photo-form" onSubmit={submit}>
-    <label>Anledning <select name="reason" ref={reasonInput} required defaultValue="">
-      <option value="" disabled>Välj anledning</option>
-      {Object.entries(reportReasons).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-    </select></label>
-    <label>Beskrivning (valfri) <textarea name="text" maxLength={2000} rows={3} /></label>
-    {report.isError && <p role="alert">Rapporten kunde inte skickas. Försök igen.</p>}
-    <div className="photo-actions">
-      <button className="button photo-primary" disabled={report.isPending}>Skicka rapport</button>
-      <button type="button" className="button button-quiet" onClick={onCancel} disabled={report.isPending}>Tillbaka</button>
-    </div>
-  </form>;
-}
-
 export function PhotoGallery({ placeId, placeName, signedIn, authPending }: {
   placeId: string; placeName: string; signedIn: boolean; authPending?: boolean;
 }) {
+  const { t } = useTranslation();
   const location = useLocation();
   const client = useQueryClient();
   const [mode, setMode] = useState<'upload' | 'login' | 'view' | 'report' | null>(null);
@@ -102,7 +69,7 @@ export function PhotoGallery({ placeId, placeName, signedIn, authPending }: {
       requestAnimationFrame(() => section.current?.focus());
     }
     close();
-    setNotice(hidden ? 'Rapporten skickades. Fotot har dolts.' : 'Rapporten skickades.');
+    setNotice(t(hidden ? 'moderation.reportedHidden' : 'moderation.reported'));
     void client.invalidateQueries({ queryKey: ['photos', placeId] });
   }
 
@@ -142,14 +109,14 @@ export function PhotoGallery({ placeId, placeName, signedIn, authPending }: {
       }} />
     </PhotoDialog>}
     {(mode === 'view' || mode === 'report') && <PhotoDialog
-      title={mode === 'report' ? 'Rapportera foto' : `Foton från ${placeName}`} onClose={close}
+      title={`Foton från ${placeName}`} onClose={close}
       onKeyDown={event => {
         if (mode === 'view' && approved.length > 1 && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
           event.preventDefault();
           move(event.key === 'ArrowLeft' ? -1 : 1);
         }
       }}>
-      {active ? mode === 'report' ? <PhotoReport id={active.id} onCancel={() => { setMode('view'); requestAnimationFrame(() => reportButton.current?.focus()); }} onReported={reported} /> : <>
+      {active ? <>
         <img key={active.id} className="photo-image photo-full" src={active.imageUrl!}
           srcSet={srcSet}
           sizes="(max-width: 760px) 90vw, 700px" alt={`Foto ${index + 1} från ${placeName}`} />
@@ -167,5 +134,7 @@ export function PhotoGallery({ placeId, placeName, signedIn, authPending }: {
         </div>
       </> : <p role="status">Fotot är inte längre tillgängligt.</p>}
     </PhotoDialog>}
+    {mode === 'report' && active && <ReportDialog targetType="photo" targetId={active.id} signedIn={signedIn}
+      onClose={() => setMode('view')} onReported={reason => reported(reason === 'visar_barn')} />}
   </section>;
 }

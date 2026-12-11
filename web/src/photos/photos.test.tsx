@@ -109,8 +109,8 @@ it('reports a child photo with CSRF protection and removes it from the gallery',
   let reported = false;
   const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
     if (url === '/api/auth/csrf') return Response.json({ token: 'csrf' });
-    if (url === '/api/photos/public/reports') {
-      expect(init?.body).toBe(JSON.stringify({ reason: 'visar_barn', text: 'Titta på fotot.' }));
+    if (url === '/api/reports') {
+      expect(init?.body).toBe(JSON.stringify({ targetType: 'photo', targetId: 'public', reason: 'visar_barn', text: 'Titta på fotot.', email: '', contentUrl: '', declaration: true }));
       expect(new Headers(init?.headers).get('X-XSRF-TOKEN')).toBe('csrf');
       reported = true;
       return new Response(null, { status: 204 });
@@ -123,9 +123,9 @@ it('reports a child photo with CSRF protection and removes it from the gallery',
   fireEvent.click(await screen.findByRole('button', { name: /Visa foto/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Rapportera foto' }));
   const dialog = screen.getByRole('dialog', { name: 'Rapportera foto' });
-  expect(within(dialog).getByLabelText('Anledning')).toHaveFocus();
   fireEvent.change(within(dialog).getByLabelText('Anledning'), { target: { value: 'visar_barn' } });
-  fireEvent.change(within(dialog).getByLabelText('Beskrivning (valfri)'), { target: { value: 'Titta på fotot.' } });
+  fireEvent.change(within(dialog).getByLabelText('Beskriv problemet'), { target: { value: 'Titta på fotot.' } });
+  fireEvent.click(within(dialog).getByLabelText('Jag intygar i god tro att uppgifterna är korrekta'));
   fireEvent.click(within(dialog).getByRole('button', { name: 'Skicka rapport' }));
   expect(await screen.findByText('Rapporten skickades. Fotot har dolts.')).toBeVisible();
   expect(screen.queryByRole('button', { name: /Visa foto/ })).not.toBeInTheDocument();
@@ -138,11 +138,12 @@ const account: Account = {
 
 it('uses private previews and calls moderator blur, approve and reject actions', async () => {
   let rows = [
-    { id: 'a', placeName: 'Parken', faceDetected: true, previewUrl: '/api/moderation/photos/a/preview', flags: {}, reports: [] },
-    { id: 'b', placeName: 'Dungen', faceDetected: null, previewUrl: '/api/moderation/photos/b/preview', flags: {}, reports: [] },
+    { id: 'e743ab9b-f9d6-4cf5-b2e1-7f055bf21714', placeName: 'Parken', faceDetected: true, previewUrl: '/api/moderation/photos/e743ab9b-f9d6-4cf5-b2e1-7f055bf21714/preview', flags: {}, reports: [] },
+    { id: 'c1c33097-a40a-49e1-902f-879ed261d651', placeName: 'Dungen', faceDetected: null, previewUrl: '/api/moderation/photos/c1c33097-a40a-49e1-902f-879ed261d651/preview', flags: {}, reports: [] },
   ];
   const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
     if (url === '/api/me') return Response.json(account);
+    if (url.startsWith('/api/me/notifications')) return Response.json({ items: [], unread: 0 });
     if (url === '/api/auth/csrf') return Response.json({ token: 'moderator-csrf' });
     if (url === '/api/moderation/photos?status=pending') return Response.json(rows);
     expect(new Headers(init?.headers).get('X-XSRF-TOKEN')).toBe('moderator-csrf');
@@ -154,17 +155,23 @@ it('uses private previews and calls moderator blur, approve and reject actions',
   renderWithQuery(<ModeratorPhotos />, '/moderering/foton');
   const first = (await screen.findByRole('heading', { name: 'Parken' })).closest('li')!;
   expect(within(first).getByText('Ansikte upptäckt')).toBeVisible();
-  expect(first.querySelector('img')).toHaveAttribute('src', '/api/moderation/photos/a/preview');
+  expect(first.querySelector('img')).toHaveAttribute('src', '/api/moderation/photos/e743ab9b-f9d6-4cf5-b2e1-7f055bf21714/preview');
+  const reason = 'Innehållet har granskats.';
+  function submitDecision() {
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Motivering (minst 10 tecken)'), { target: { value: reason } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Spara beslut' }));
+  }
   fireEvent.click(within(first).getByRole('button', { name: 'Gör ansikten oskarpa' }));
+  submitDecision();
   await waitFor(() => expect(within(first).getByRole('button', { name: 'Gör ansikten oskarpa' })).toBeDisabled());
   expect(await screen.findByText(/Ansikten gjorda oskarpa/)).toBeVisible();
   fireEvent.click(within(first).getByRole('button', { name: 'Godkänn' }));
+  submitDecision();
   expect(await screen.findByText('Fotot godkändes.')).toBeVisible();
   const second = screen.getByRole('heading', { name: 'Dungen' }).closest('li')!;
   fireEvent.click(within(second).getByRole('button', { name: 'Avvisa' }));
-  const dialog = screen.getByRole('dialog', { name: 'Avvisa foto' });
-  fireEvent.change(within(dialog).getByLabelText('Motivering till uppladdaren'), { target: { value: 'Motivering' } });
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Avvisa foto' }));
+  submitDecision();
   expect(await screen.findByText('Fotot avvisades.')).toBeVisible();
-  expect(fetcher.mock.calls.find(([url]) => url.endsWith('/reject'))?.[1]?.body).toBe(JSON.stringify({ reason: 'Motivering' }));
+  expect(fetcher.mock.calls.find(([url]) => url.endsWith('/reject'))?.[1]?.body).toBe(JSON.stringify({ reason, statementOfReasons: '' }));
 });

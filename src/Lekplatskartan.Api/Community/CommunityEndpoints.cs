@@ -58,6 +58,8 @@ internal static class CommunityEndpoints
         {
             return Results.Unauthorized();
         }
+        if (value is not null && await ctx.RequestServices.GetRequiredService<CommunityTrust>().IsBanned(userId, ct))
+            return CommunityTrust.Banned();
         if ((await aggregation.LockPlaces([id], ct, activeOnly: true)).Count == 0)
         {
             return Results.NotFound();
@@ -134,6 +136,8 @@ internal static class CommunityEndpoints
         {
             return Results.Unauthorized();
         }
+        if (input is not null && await ctx.RequestServices.GetRequiredService<CommunityTrust>().IsBanned(userId, ct))
+            return CommunityTrust.Banned();
         if ((await aggregation.LockPlaces([id], ct, activeOnly: true)).Count == 0)
         {
             return Results.NotFound();
@@ -219,7 +223,8 @@ internal static class CommunityEndpoints
 
     private static IQueryable<ReviewItem> ProjectReviews(IQueryable<Review> query) =>
         query.Select(r => new ReviewItem(r.Id, r.Rating, r.Text, r.VisitedOn, r.ChildAgeGroup, r.Status,
-            r.CreatedAt, r.EditedAt, r.User.DisplayName));
+            r.CreatedAt, r.EditedAt, r.User.TemporarilyHidden ? "Anonym användare" : r.User.DisplayName,
+            r.User.TemporarilyHidden ? null : r.UserId));
 
     private static Task<bool> IsActive(AppDbContext db, Guid id, CancellationToken ct) =>
         db.Places.AnyAsync(p => p.Id == id && p.Status == Domain.PlaceStatus.Active, ct);
@@ -228,5 +233,5 @@ internal static class CommunityEndpoints
         Results.ValidationProblem(new Dictionary<string, string[]> { [key] = [message] });
 
     internal sealed record ReviewItem(Guid Id, int Rating, string Text, DateOnly? VisitedOn,
-        string? ChildAgeGroup, string Status, DateTimeOffset CreatedAt, DateTimeOffset? EditedAt, string DisplayName);
+        string? ChildAgeGroup, string Status, DateTimeOffset CreatedAt, DateTimeOffset? EditedAt, string DisplayName, Guid? UserId);
 }
