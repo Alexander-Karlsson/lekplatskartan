@@ -3,6 +3,8 @@
 !global.json
 !Directory.Build.props
 !Directory.Packages.props
+!models/
+!models/**
 !src/
 !src/**
 !web/
@@ -15,3 +17,4 @@
 **/coverage
 **/.env*
 **/*.tsbuildinfo
+**/App_Data

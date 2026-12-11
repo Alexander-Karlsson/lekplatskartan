@@ -14,12 +14,14 @@ COPY src/Lekplatskartan.Api/Lekplatskartan.Api.csproj src/Lekplatskartan.Api/
 COPY src/Lekplatskartan.Domain/Lekplatskartan.Domain.csproj src/Lekplatskartan.Domain/
 RUN dotnet restore src/Lekplatskartan.Api
 COPY src/ src/
+COPY models/ models/
 RUN dotnet publish src/Lekplatskartan.Api -c Release --no-restore -o /app/publish
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 COPY --from=api-build /app/publish ./
 COPY --from=web-build /build/web/dist ./wwwroot/
+RUN mkdir -p /app/App_Data/mail /app/App_Data/uploads && chown -R "$APP_UID" /app/App_Data
 USER $APP_UID
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "Lekplatskartan.Api.dll"]

@@ -2,6 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useRef, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router';
+import { MyPhotos } from '../photos/MyPhotos';
 import { AccountLayout, SignedIn } from './AccountLayout';
 import { ApiError, mutate } from './api';
 import { useAuth, useProviders, type Account } from './auth';
@@ -66,6 +67,7 @@ function Profile({ user }: { user: Account }) {
     {params.get('google') === 'link' && !link.isError && <button className="account-button secondary" type="button" disabled={link.isPending}
       onClick={() => link.mutate()}>{t('account.googleConfirmLink')}</button>}
     {(params.get('google') === 'failed' || link.isError) && <p role="alert">{t('account.googleLinkFailed')}</p>}
+    <MyPhotos userId={user.id} />
     <a className="account-button secondary" href="/api/me/export" download>{t('account.export')}</a>
     <button className="account-button danger" type="button" onClick={() => dialog.current?.showModal()}>{t('account.delete')}</button>
     <dialog ref={dialog} className="account-dialog glass glass-strong" aria-labelledby="delete-title" aria-describedby="delete-details"

@@ -17,6 +17,9 @@ export function PrivacyPage() {
       <h3>Lagring och mottagare</h3>
       <p>Kontouppgifter sparas medan kontot finns. När du raderar kontot tas uppgifterna bort ur den aktiva databasen.
         Lagringstider för säkerhetsloggar och säkerhetskopior ska fastställas före lansering.</p>
+      <p>Fotons original ligger tillfälligt i karantän och raderas efter bearbetning, normalt inom ett dygn.
+        Bildfiler som visas i tjänsten har kodats om utan metadata som GPS-koordinater.
+        Fotona tas bort när du tar bort dem i profilen eller raderar kontot. Kontoexporten innehåller metadata om dina foton.</p>
       <p>Planerade leverantörer är Fly.io för drift, Cloudflare för nätverkstjänster och en e-postleverantör.
         Personuppgiftsbiträden, lagringsplatser och eventuella överföringar ska bekräftas före lansering.
         Om du väljer Google-inloggning behandlar Google uppgifter för att verifiera ditt Google-konto.</p>
@@ -39,10 +42,10 @@ export function TermsPage() {
         Du kan radera kontot i din profil.</p>
       <h3>Kartuppgifter</h3>
       <p>Uppgifter om lekplatser kan ändras. Kontrollera öppettider, tillträde och utrustning på plats eller hos den ansvariga.</p>
-      <h3>Framtida användarinnehåll</h3>
-      <p>När funktioner för användarinnehåll införs är avsikten att du ska behålla dina rättigheter
-        och ge Lekplatskartan en icke-exklusiv licens att visa det du publicerar i tjänsten.
-        Fullständiga villkor för sådant innehåll publiceras innan funktionerna öppnas.</p>
+      <h3>Foton</h3>
+      <p>Ladda bara upp egna foton på platsen och utrustningen. Barn och vuxna får inte kunna identifieras i bilden.
+        Du behåller upphovsrätten och ger Lekplatskartan en icke-exklusiv licens att visa fotot i tjänsten.
+        Du kan rapportera olämpliga foton i galleriet och ta bort dina egna foton i profilen.</p>
     </article>
   </AccountLayout>;
 }

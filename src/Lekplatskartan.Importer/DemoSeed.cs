@@ -26,20 +26,7 @@ internal static class DemoSeed
         var random = new Random(14871488);
         var aggregation = new Aggregation(db);
 
-        var users = Enumerable.Range(1, userCount).Select(i => new AppUser
-        {
-            Id = new Guid(i, 0x1487, 0x1488, 0x84, 0x72, 0x10, 0, 0, 0, 0, 1),
-            UserName = $"demo{i}@example.test",
-            Email = $"demo{i}@example.test",
-            NormalizedUserName = $"DEMO{i}@EXAMPLE.TEST",
-            NormalizedEmail = $"DEMO{i}@EXAMPLE.TEST",
-            DisplayName = $"Demo {i}",
-            SecurityStamp = Guid.NewGuid().ToString("N"),
-            ConcurrencyStamp = Guid.NewGuid().ToString("N"),
-            CreatedAt = now.AddDays(-42),
-            AcceptedTermsAt = now.AddDays(-42),
-            ConfirmedAdultAt = now.AddDays(-42)
-        }).ToArray();
+        var users = Enumerable.Range(1, userCount).Select(i => CreateUser(i, now)).ToArray();
         var userIds = users.Select(user => user.Id).ToArray();
         var existingUsers = await db.Users.Where(u => userIds.Contains(u.Id)).Select(u => u.Id).ToListAsync();
         db.Users.AddRange(users.Where(user => !existingUsers.Contains(user.Id)));
@@ -118,4 +105,18 @@ internal static class DemoSeed
         await tx.CommitAsync();
         Console.WriteLine($"Demodata finns för {users.Length} demokonton och {locked.Count} pilotplatser.");
     }
+    internal static AppUser CreateUser(int i, DateTimeOffset now) => new AppUser
+    {
+        Id = new Guid(i, 0x1487, 0x1488, 0x84, 0x72, 0x10, 0, 0, 0, 0, 1),
+        UserName = $"demo{i}@example.test",
+        Email = $"demo{i}@example.test",
+        NormalizedUserName = $"DEMO{i}@EXAMPLE.TEST",
+        NormalizedEmail = $"DEMO{i}@EXAMPLE.TEST",
+        DisplayName = $"Demo {i}",
+        SecurityStamp = Guid.NewGuid().ToString("N"),
+        ConcurrencyStamp = Guid.NewGuid().ToString("N"),
+        CreatedAt = now.AddDays(-42),
+        AcceptedTermsAt = now.AddDays(-42),
+        ConfirmedAdultAt = now.AddDays(-42)
+    };
 }

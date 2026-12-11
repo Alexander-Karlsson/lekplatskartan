@@ -9,6 +9,7 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': apiProxy,
+      '/media': apiProxy,
       '/signin-google': apiProxy,
       '/health': apiProxy,
     },

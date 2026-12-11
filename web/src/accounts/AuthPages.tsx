@@ -132,7 +132,7 @@ export function RegisterPage() {
       <p className="account-links"><Link to="/villkor" target="_blank" rel="noopener">{t('account.terms')}</Link>
         <Link to="/integritet" target="_blank" rel="noopener">{t('account.privacy')}</Link></p>
       {invalid && <p role="alert">{t(invalid === 'checks' ? 'account.requiredChecks' : 'account.validation')}</p>}
-      {register.isError && <p role="alert">{t(status === 429 ? 'account.limited' : google ? 'account.googleFailed' : 'account.registerFailed')}</p>}
+      {register.isError && <p role="alert">{t(status === 429 ? 'account.limited' : status === 503 ? 'account.confirmationFailed' : google ? 'account.googleFailed' : 'account.registerFailed')}</p>}
       {google && register.isError && <a href={withReturnUrl('/api/auth/external/google', returnUrl)}>{t('account.google')}</a>}
       <button className="account-button" disabled={register.isPending}>{t('account.register')}</button>
     </form>

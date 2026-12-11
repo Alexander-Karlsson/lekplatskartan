@@ -242,3 +242,100 @@ test('completes Google OAuth and signs in again through the real application cal
   await dialog.getByRole('button', { name: 'Radera konto' }).click();
   await expect(page.getByText('Ditt konto har raderats.')).toBeVisible();
 });
+
+test('holds a new user’s photo privately until a moderator approves it', async ({ page, browser, baseURL }) => {
+  const place = '/lekplats/vanersborg/plaskdammen-vanersborg';
+  const email = `photo-${randomUUID()}@example.test`;
+  const adminEmail = process.env.Auth__AdminEmails__0;
+  if (!adminEmail) throw new Error('Set Auth__AdminEmails__0 to the email used by the E2E administrator.');
+  await registerPhotoUser(page, email, 'Fototestare');
+  await page.goto(place);
+  const gallery = page.getByRole('region', { name: 'Foton', exact: true });
+  await gallery.getByRole('button', { name: 'Lägg till foto' }).click();
+  const upload = page.getByRole('dialog', { name: 'Lägg till foto' });
+  await upload.getByRole('checkbox').check();
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 120;
+    canvas.height = 80;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = '#75bbc8';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = '#ecb65c';
+    context.fillRect(20, 40, 80, 20);
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  await upload.getByLabel(/Välj bild/).setInputFiles({
+    name: 'lekplats.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64'),
+  });
+  await expect(upload.getByRole('img', { name: 'Förhandsvisning av vald bild' })).toBeVisible();
+  const submission = page.waitForResponse(response => response.url().endsWith('/api/photos') && response.request().method() === 'POST');
+  await upload.getByRole('button', { name: 'Ladda upp foto' }).click();
+  const response = await submission;
+  expect(response.status()).toBe(202);
+  const { id } = await response.json() as { id: string };
+  await expect(gallery.getByText('Väntar på granskning')).toBeVisible();
+
+  const visitor = await browser.newContext({ baseURL });
+  const admin = await browser.newContext({ baseURL });
+  try {
+    const publicPage = await visitor.newPage();
+    await publicPage.goto(place);
+    const publicGallery = publicPage.getByRole('region', { name: 'Foton', exact: true });
+    const publicListing = publicPage.waitForResponse(response => /\/api\/places\/[^/]+\/photos$/.test(response.url()));
+    await publicPage.reload();
+    const listing = await publicListing;
+    expect((await listing.json() as { id: string }[]).some(photo => photo.id === id)).toBe(false);
+    await expect(publicGallery.getByText('Väntar på granskning')).toHaveCount(0);
+    expect((await visitor.request.get(`/api/moderation/photos/${id}/preview`)).status()).toBe(401);
+
+    const adminPage = await admin.newPage();
+    await registerPhotoUser(adminPage, adminEmail, 'Fotogranskare');
+    await adminPage.getByLabel('Kontomeny för Fotogranskare').click();
+    await adminPage.getByRole('link', { name: 'Fotogranskning' }).click();
+    const item = adminPage.getByRole('listitem').filter({ has: adminPage.getByRole('heading', { name: 'Plaskdammen' }) });
+    await expect(item.getByText('Inget ansikte upptäckt')).toBeVisible();
+    const preview = await admin.request.get(`/api/moderation/photos/${id}/preview`);
+    expect(preview.headers()['content-type']).toBe('image/webp');
+    await item.getByRole('button', { name: 'Godkänn' }).click();
+    await expect(adminPage.getByText('Fotot godkändes.')).toBeVisible();
+
+    await publicPage.reload();
+    await publicGallery.getByRole('button', { name: /Visa foto/ }).first().click();
+    const image = publicPage.getByRole('dialog').getByRole('img');
+    await expect(image).toBeVisible();
+    await expect.poll(() => image.evaluate(node => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    const mediaOrigin = process.env.E2EExpectedMediaOrigin ?? baseURL;
+    const mediaUrl = await image.evaluate(node => (node as HTMLImageElement).currentSrc);
+    expect(new URL(mediaUrl).origin).toBe(mediaOrigin);
+    await publicPage.keyboard.press('Escape');
+    await expect(publicPage.getByRole('dialog')).toHaveCount(0);
+
+    await publicGallery.getByRole('button', { name: /Visa foto/ }).first().click();
+    await publicPage.getByRole('button', { name: 'Rapportera foto' }).click();
+    await publicPage.getByLabel('Anledning').selectOption('visar_barn');
+    await publicPage.getByRole('button', { name: 'Skicka rapport' }).click();
+    await expect(publicGallery.getByText('Rapporten skickades. Fotot har dolts.')).toBeVisible();
+    expect((await publicPage.request.get(mediaUrl)).ok()).toBe(false);
+    const csrf = await page.request.get('/api/auth/csrf');
+    const { token } = await csrf.json() as { token: string };
+    expect((await page.request.delete(`/api/photos/${id}`, { headers: { 'X-XSRF-TOKEN': token } })).status()).toBe(204);
+  } finally {
+    await Promise.all([visitor.close(), admin.close()]);
+  }
+});
+
+async function registerPhotoUser(page: Page, email: string, name: string) {
+  await page.goto('/registrera');
+  await page.getByLabel('Visningsnamn').fill(name);
+  await page.getByLabel('E-postadress').fill(email);
+  await page.getByLabel('Nytt lösenord').fill(password);
+  await page.getByLabel('Jag har fyllt 18 år').check();
+  await page.getByLabel('Jag godkänner villkoren').check();
+  await page.getByRole('button', { name: 'Skapa konto' }).click();
+  await expect(page.getByText('Öppna länken i mejlet')).toBeVisible();
+  await confirmEmail(page, email);
+  await page.goto('/logga-in');
+  await login(page, email);
+  await expect(page.getByLabel(`Kontomeny för ${name}`)).toBeVisible();
+}

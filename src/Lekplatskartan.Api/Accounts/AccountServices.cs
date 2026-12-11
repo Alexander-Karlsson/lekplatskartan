@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Threading.RateLimiting;
 using Lekplatskartan.Api.Data;
+using Lekplatskartan.Api.Photos;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Google;
@@ -133,6 +134,9 @@ internal static class AccountServices
             var writePermits = Math.Max(1, config.GetValue("RateLimits:ContributionsPerMinute", 45));
             options.AddPolicy(ContributionLimit, ctx => FixedWindow(ctx, writePermits,
                 ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value));
+            var photoPermits = Math.Max(1, config.GetValue("RateLimits:PhotoUploadsPerMinute", 30));
+            options.AddPolicy("photo-uploads", ctx => FixedWindow(ctx, photoPermits,
+                ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value));
             options.OnRejected = async (rejection, _) =>
             {
                 if (rejection.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retry))
@@ -189,8 +193,10 @@ internal static class AccountServices
                 return origin;
             }));
         var tileSources = string.Join(' ', tileOrigins);
+        var mediaOrigin = app.Services.GetRequiredService<PhotoMedia>().Origin;
+        var uploadOrigin = PhotoServices.UploadOrigin(app.Configuration);
         var csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
-            $"connect-src 'self' {tileSources}; img-src 'self' data: blob: {tileSources}; " +
+            $"connect-src 'self' {tileSources} {uploadOrigin}; img-src 'self' data: blob: {tileSources} {mediaOrigin}; " +
             "worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 
         app.UseForwardedHeaders();

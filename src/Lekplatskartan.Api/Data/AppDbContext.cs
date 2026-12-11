@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Lekplatskartan.Api.Accounts;
 using Lekplatskartan.Domain;
+using Lekplatskartan.Api.Photos;
 using Lekplatskartan.Api.Community;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -23,6 +24,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
     public DbSet<TagVote> TagVotes => Set<TagVote>();
     public DbSet<Review> Reviews => Set<Review>();
     public DbSet<PlaceAggregate> PlaceAggregates => Set<PlaceAggregate>();
+
+    public DbSet<Photo> Photos => Set<Photo>();
+    public DbSet<PhotoUpload> PhotoUploads => Set<PhotoUpload>();
+    public DbSet<PhotoReport> PhotoReports => Set<PhotoReport>();
+    public DbSet<PhotoBlobDeletion> PhotoBlobDeletions => Set<PhotoBlobDeletion>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -92,6 +98,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
         modelBuilder.Entity<ImportRun>().ToTable("import_runs");
 
         modelBuilder.ConfigureCommunity();
+        modelBuilder.ConfigurePhotos();
 
         foreach (var property in modelBuilder.Model.GetEntityTypes().SelectMany(entity => entity.GetProperties()))
         {

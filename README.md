@@ -32,7 +32,7 @@ flowchart LR
     API -.-> Features["Konton, betyg, taggar och foton (kommer)"]
 ```
 
-I Compose serverar API-containern webbappen från `wwwroot`. Under utveckling skickar Vite vidare `/api`, `/health` och Googles callback `/signin-google` till API:t på port 5080.
+I Compose serverar API-containern webbappen från `wwwroot`. Under utveckling skickar Vite vidare `/api`, `/media`, `/health` och Googles callback `/signin-google` till API:t på port 5080.
 
 ## Datakällor och licenser
 
@@ -48,7 +48,9 @@ Projektet avstår från Google Places som datakälla eftersom villkoren för lag
 docker compose up --build
 ```
 
-Öppna [localhost:8080](http://localhost:8080). Compose väntar tills PostGIS är tillgängligt. API:t tillämpar sedan migrationerna genom `Database__MigrateOnStartup=true`.
+Öppna [localhost:8080](http://localhost:8080). Compose väntar tills PostGIS är tillgängligt. API:t väntar också på att engångstjänsten `storage-init` har skapat fotobucketerna och tillämpar sedan migrationerna genom `Database__MigrateOnStartup=true`.
+
+Docker-imagen skapar `/app/App_Data/mail` och `/app/App_Data/uploads` med appanvändaren (`$APP_UID`) som ägare. Compose monterar den namngivna volymen `app-data` på `/app/App_Data`. Sökvägarna kan ändras med `Email__PickupDirectory` och `Storage__FileSystem__Root`. Om bekräftelsemejlet vid registrering misslyckas rullas kontot och dess roll tillbaka. Registreringen svarar med HTTP 503 och användaren kan försöka igen med samma adress.
 
 Databastjänsten `db` har `platform: linux/amd64` eftersom avbilden `postgis/postgis:17-3.5` saknar arm64-variant. På Mac med Apple Silicon körs den därför via emulering (Rosetta i Docker Desktop).
 
@@ -222,28 +224,31 @@ I produktion används SMTP med STARTTLS. Konfigurera `Email:Smtp:Host`, `Port` (
    fly secrets set Authentication__Google__ClientId="..." Authentication__Google__ClientSecret="..."
    ```
 
-### Webbläsartester för kontoflöden
+### Webbläsartester för konton och foton
 
 Kör från reporoten. Kommandona nedan använder en separat lokal testdatabas. Importen från OSM-fixturen kör migrationerna först.
 
 ```sh
-createdb -h localhost -U lekplatskartan lekplatskartan_e2e
+timeout 30 createdb -h localhost -U lekplatskartan lekplatskartan_e2e
 export ConnectionStrings__Default='Host=localhost;Port=5432;Database=lekplatskartan_e2e;Username=lekplatskartan;Password=lekplatskartan-dev'
 export ASPNETCORE_ENVIRONMENT=E2E Auth__AllowHttp=true Auth__RequireConfirmedEmail=true RateLimits__AuthPerMinute=100
-export Email__PickupDirectory="$(mktemp -d)"
-dotnet build -c Release
-dotnet run -c Release --no-build --project src/Lekplatskartan.Importer -- osm --file tests/fixtures/pilot-sample.osm
-npm --prefix web ci
-npm --prefix web run build
-npm --prefix web exec -- playwright install chromium
+export Auth__AdminEmails__0="foto-admin-$(timeout 5 date +%s)@example.test"
+export Email__PickupDirectory="$(timeout 10 mktemp -d)"
+export Storage__FileSystem__Root="$(timeout 10 mktemp -d)"
+timeout 300 dotnet build -c Release
+timeout 120 dotnet run -c Release --no-build --project src/Lekplatskartan.Importer -- osm --file tests/fixtures/pilot-sample.osm
+timeout 120 npm --prefix web ci
+timeout 120 npm --prefix web run build
+timeout 120 npm --prefix web exec -- playwright install chromium
 
-dotnet src/Lekplatskartan.Api/bin/Release/net10.0/Lekplatskartan.Api.dll --urls http://localhost:5080 --webroot "$PWD/web/dist" &
+nohup timeout 300 dotnet src/Lekplatskartan.Api/bin/Release/net10.0/Lekplatskartan.Api.dll --urls http://localhost:5080 --webroot "$PWD/web/dist" > /tmp/lekplatskartan-e2e-api.log 2>&1 &
 api_pid=$!
-dotnet tests/Lekplatskartan.E2E.Host/bin/Release/net10.0/Lekplatskartan.E2E.Host.dll "$PWD/web/dist" &
+nohup timeout 300 dotnet tests/Lekplatskartan.E2E.Host/bin/Release/net10.0/Lekplatskartan.E2E.Host.dll "$PWD/web/dist" > /tmp/lekplatskartan-e2e-google.log 2>&1 &
 google_api_pid=$!
-curl --retry 30 --retry-connrefused --retry-delay 1 --fail http://localhost:5080/health/ready
-curl --retry 30 --retry-connrefused --retry-delay 1 --fail http://localhost:5081/health/ready
-npm --prefix web run test:e2e
+trap 'kill "$api_pid" "$google_api_pid" 2>/dev/null || true' EXIT
+timeout 45 curl --retry 30 --retry-connrefused --retry-delay 1 --fail http://localhost:5080/health/ready
+timeout 45 curl --retry 30 --retry-connrefused --retry-delay 1 --fail http://localhost:5081/health/ready
+timeout 240 npm --prefix web run test:e2e
 kill "$api_pid" "$google_api_pid"
 ```
 
@@ -262,6 +267,53 @@ Kör följande mot den lokala utvecklingsdatabasen efter pilotimporten. Kommando
 ```sh
 dotnet run --project src/Lekplatskartan.Importer -- seed-demo --users 8
 ```
+
+## Foton
+
+Inloggade användare godkänner fotovillkoren innan de väljer en bild. Uppladdningslänken är bunden till användaren, platsen, filtypen och storleken och gäller i tio minuter som standard. Originalet laddas upp till karantän. Uppladdningsanropen är begränsade per konto och API-anrop som ändrar data skyddas med antiforgery.
+
+Arbetaren kontrollerar MIME-typ, filsignatur, storlek och pixelantal. Den accepterar stillbilder i JPEG, PNG och WebP. SkiaSharp (MIT) använder EXIF för att rätta orienteringen och kodar om pixlarna till WebP utan metadata. Galleriet använder bredder på upp till 320, 800 och 1600 px, beräknade efter längsta sidan, och visar en blurhash medan bilden laddas. Den inbyggda Linux-varianten `SkiaSharp.NativeAssets.Linux.NoDependencies` används i Docker.
+
+Bearbetningen körs av en `BackgroundService` via `IPhotoProcessor`. PostgreSQL låser ett jobb åt gången per arbetare med `FOR UPDATE SKIP LOCKED`. Tillfälliga fel sparas med antal försök och senaste fel och kan provas igen. Det ger en färre driftberoende tjänst och dashboard. Hangfire planeras för PR 8 och kan återanvända samma processor. Ett separat jobb städar karantänen. Originalet tas bort direkt när bearbetningen slutförts. Kvarvarande original tas bort inom den inställda lagringstiden (högst 24 timmar vid tillgänglig lagring och arbetare). Misslyckade borttagningar av bearbetade filer köas för nya försök.
+
+### Ansiktskontroll och granskning
+
+YuNet körs lokalt med Microsoft.ML.OnnxRuntime (MIT). Modellen `face_detection_yunet_2023mar.onnx` finns i `models/` tillsammans med sin MIT-licens. SHA-256 är `8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4`. Testet använder en beskuren bild av NASA:s Eileen Collins från public domain och en genererad bild utan människor. [OpenCV Zoos YuNet-modell och licens](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet), [testbildens ursprung](tests/fixtures/face-eileen-collins.md)
+
+- `Review` skickar träffar till manuell granskning. `Blur` gör upptäckta ansikten oskarpa med marginal före eventuell publicering och sparar träffen i metadata.
+- Minst tre godkända foton krävs som standard för automatisk publicering. Nya användare och foton med okänt detektionsresultat behöver godkännas manuellt. Det inkluderar fall där modellfilen saknas.
+- Moderatorer och administratörer har fotogranskning på `/moderering/foton`. Förhandsvisningen kräver behörighet. En anmälan om barn döljer fotot direkt och visar det i kön för dolda foton. Den som laddat upp bilden ser status för sina egna foton och kan ta bort dem i profilen.
+- Kontoexport inkluderar fotonas metadata. Vid kontoradering tas foton, uppladdningar och tillhörande filer bort.
+
+| Inställning | Standard / värden |
+| --- | --- |
+| `Photos:MaxBytes` | `10485760` (10 MB) |
+| `Photos:MaxPixels` | `40000000` |
+| `Photos:UploadMinutes` | `10` |
+| `Photos:RetentionHours` | `24`, kan sänkas |
+| `Photos:TrustedApprovals` | `3` |
+| `Photos:FacePolicy` | `Review` eller `Blur` |
+| `Photos:ModelPath` | Modellfilen som följer med bygget |
+| `Photos:PollSeconds` | `2` |
+| `RateLimits:PhotoUploadsPerMinute` | `30` |
+
+### Fillagring och mediadomän
+
+- **FileSystem** är standard i utveckling, tester och CI. `Storage:FileSystem:Root` väljer filkatalogen (standard `App_Data/uploads` från API:ts innehållsrot). PUT-länken går via API:t och använder en tidsbegränsad Data Protection-token. Filerna ligger i separata kataloger för karantän och publicerade bilder.
+- **S3** använder AWSSDK.S3. Ställ in `Storage:Provider=S3`, `Storage:QuarantineBucket`, `Storage:PublicBucket`, `Storage:S3:ServiceUrl`, `Storage:S3:AccessKey`, `Storage:S3:SecretKey` och `Storage:S3:Region` (`auto` för R2, `us-east-1` i Compose). `Storage:S3:ForcePathStyle` är `true` som standard. `Storage:S3:UploadUrl` kan ange webbläsarens S3-adress om den skiljer sig från API:ts interna adress. I R2 används S3-API-domänen för signerade PUT-länkar. Sätt karantänbucketens CORS så att webbappens origin får använda `PUT` med `Content-Type` och `If-None-Match`. En R2-livscykelregel för prefixet `originals/` kan städa efter ett längre driftavbrott. [R2:s signerade URL:er](https://developers.cloudflare.com/r2/api/s3/presigned-urls/), [R2:s CORS-konfiguration](https://developers.cloudflare.com/r2/buckets/cors/)
+- **Compose** använder SeaweedFS 4.57 som S3-gateway med bilder för Linux amd64 och arm64. MinIO Community distribueras som källkod och dess äldre bilder får inga uppdateringar. Engångstjänsten `storage-init` skapar `photo-quarantine` och `photo-public`. API:t ansluter via `http://storage:8333`, webbläsaren laddar upp via `http://localhost:8333`. Båda bucketerna är privata i Compose och API:t levererar godkända foton. [SeaweedFS](https://github.com/seaweedfs/seaweedfs/tree/4.57), [MinIO Community](https://github.com/minio/minio#install-from-source)
+- **CDN** väljs med `Media:BaseUrl`. Standard är API:s `/media`. Sätt exempelvis `Media__BaseUrl=https://img.lekplatskartan.se` och koppla domänen till den separata publiceringsbucketen när R2 används. API:t lägger in media-origin i CSP:s `img-src` och S3-uppladdningsadressen i `connect-src`. Låt CDN respektera `Cache-Control: no-store` på bilderna så att en radering eller barnrapport får genomslag även via mediadomänen.
+
+### Demofoton
+
+Kör efter pilotimporten. Använd samma absoluta lagringssökväg eller S3-inställningar för importören och API:t.
+
+```sh
+export Storage__FileSystem__Root="$PWD/src/Lekplatskartan.Api/App_Data/uploads"
+timeout 120 dotnet run -c Release --project src/Lekplatskartan.Importer -- seed-demo-photos
+```
+
+Importören genererar illustrationer av lekutrustning utan människor och släpper dem under CC0. De går genom bildbearbetningen och visas på upp till sex pilotplatser, inklusive Ravinen när den finns i databasen. Ett ytterligare foto lämnas i granskningskön. Kommandot kan köras igen utan att dubbletter skapas.
 
 ## SEO
 
@@ -292,7 +344,7 @@ docker-compose.yml
 - [x] PR 2 · Dataimport och geo-API
 - [x] PR 3 · Konton, roller och favoriter
 - [x] PR 4 · Taggar, betyg, recensioner och SEO-sidor
-- [ ] PR 5 · Foton
+- [x] PR 5 · Foton
 - [ ] PR 6 · Nya platser, rättelser, rapporter och moderering
 - [ ] PR 7 · PWA, tillgänglighet och prestanda
 - [ ] PR 8 · Drift, observabilitet, lansering och eventuella Google-tillägg

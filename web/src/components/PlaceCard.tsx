@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { PlaceTags } from '../community/PlaceTags';
 import { PlaceReviews } from '../community/PlaceReviews';
+import { PhotoGallery } from '../photos/PhotoGallery';
 import { RatingSummary } from '../community/RatingSummary';
 import type { PlaceDetails } from '../places';
 
@@ -32,6 +33,7 @@ export function PlaceCard({ place, favoriteAction, signedIn = false, authPending
           </Link>}
         {!place.municipalitySlug && place.municipalityName && <span>{place.municipalityName}</span>}
       </div>
+      <PhotoGallery placeId={place.id} placeName={place.name} signedIn={signedIn} authPending={authPending} />
       {place.tags && <>
         <PlaceTags place={place} signedIn={signedIn} authPending={authPending} />
         <PlaceReviews id={place.id} myReview={place.myReview} signedIn={signedIn} authPending={authPending} />
