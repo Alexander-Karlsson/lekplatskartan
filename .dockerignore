@@ -1,0 +1,17 @@
+**
+!Dockerfile
+!global.json
+!Directory.Build.props
+!Directory.Packages.props
+!src/
+!src/**
+!web/
+!web/**
+**/bin
+**/obj
+**/publish
+**/node_modules
+**/dist
+**/coverage
+**/.env*
+**/*.tsbuildinfo

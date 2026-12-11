@@ -1,0 +1,54 @@
+using Lekplatskartan.Api.Data;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.EntityFrameworkCore;
+
+var builder = WebApplication.CreateBuilder(args);
+var connectionString = builder.Configuration.GetConnectionString("Default")
+    ?? throw new InvalidOperationException("ConnectionStrings:Default is required.");
+var migrateOnStartup = builder.Configuration.GetValue<bool?>("Database:MigrateOnStartup");
+
+builder.Services.AddDbContext<AppDbContext>(options =>
+    options.UseNpgsql(connectionString, postgres => postgres.UseNetTopologySuite()));
+builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("postgres", tags: ["ready"]);
+builder.Services.AddOpenApi();
+
+if (builder.Environment.IsDevelopment() && migrateOnStartup is null)
+{
+    builder.Services.AddHostedService<DevelopmentMigrations>();
+}
+
+var app = builder.Build();
+
+if (migrateOnStartup is true)
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
+}
+
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+}
+
+app.MapGet("/health", () => TypedResults.Ok(new { status = "ok" }));
+app.MapHealthChecks("/health/ready", new HealthCheckOptions
+{
+    Predicate = check => check.Tags.Contains("ready")
+});
+app.MapGet("/api/info", () => TypedResults.Ok(new
+{
+    name = "Lekplatskartan",
+    version = typeof(Program).Assembly.GetName().Version?.ToString(3),
+    attribution = "© OpenStreetMap contributors"
+}));
+
+if (app.Environment.WebRootFileProvider.GetFileInfo("index.html").Exists)
+{
+    app.UseDefaultFiles();
+    app.UseStaticFiles();
+    app.MapFallbackToFile("index.html");
+}
+
+await app.RunAsync();
+
+public partial class Program;
