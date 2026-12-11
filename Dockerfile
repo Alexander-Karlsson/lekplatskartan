@@ -7,7 +7,7 @@ ARG VITE_MAP_STYLE_URL
 ARG VITE_PMTILES_URL
 RUN npm run build
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS api-build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS api-build
 WORKDIR /build
 COPY global.json Directory.Build.props Directory.Packages.props ./
 COPY src/Lekplatskartan.Api/Lekplatskartan.Api.csproj src/Lekplatskartan.Api/
