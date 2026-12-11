@@ -65,7 +65,7 @@ export function UploadPhoto({ placeId, onUploaded }: { placeId: string; onUpload
       <input type="file" accept={photoTypes.join(',')} required disabled={percent !== null}
         onChange={event => pick(event.target.files?.[0])} />
     </label>
-    {preview && <img className="photo-image" src={preview} alt="Förhandsvisning av vald bild" />}
+    {preview && isBlobUrl(preview) && <img className="photo-image" src={preview} alt="Förhandsvisning av vald bild" />}
     {percent !== null && <div>
       <label>Laddar upp bilden <progress max={100} value={percent} /></label>
       <span>{percent} %</span>
@@ -75,4 +75,8 @@ export function UploadPhoto({ placeId, onUploaded }: { placeId: string; onUpload
       Ladda upp foto
     </button>
   </form>;
+}
+
+function isBlobUrl(value: string) {
+  return /^blob:https?:\/\/[^\s"'<>]+$/.test(value);
 }
