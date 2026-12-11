@@ -169,3 +169,105 @@ body {
     margin-top: auto;
   }
 }
+
+.app {
+  height: 100dvh;
+}
+
+.workspace {
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr) minmax(0, auto);
+}
+
+.places-panel {
+  max-height: 42dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.places-panel p {
+  margin: 0;
+}
+
+.chips, .panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.places-panel button {
+  min-height: 2.5rem;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  background: white;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.places-panel button[aria-pressed='true'], .panel-actions button:first-child {
+  color: white;
+  background: var(--green);
+}
+
+.places-panel button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.place-list {
+  display: grid;
+  gap: 0.35rem;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.place-list button {
+  width: 100%;
+  display: grid;
+  gap: 0.15rem;
+  text-align: left;
+}
+
+.place-list span, .place-card small {
+  font-size: 0.85rem;
+}
+
+.place-card {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.65rem;
+  background: white;
+  overflow-wrap: anywhere;
+}
+
+.place-card :is(h3, h4, dl, dd) {
+  margin: 0;
+}
+
+.place-card dl > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  padding: 0.2rem 0;
+}
+
+.place-card a {
+  color: var(--green);
+  font-weight: 600;
+}
+
+@media (min-width: 768px) {
+  .workspace {
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .places-panel {
+    max-height: none;
+  }
+}

@@ -1,4 +1,5 @@
 using Lekplatskartan.Api.Data;
+using Lekplatskartan.Api.Endpoints;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 
@@ -41,6 +42,8 @@ app.MapGet("/api/info", () => TypedResults.Ok(new
     version = typeof(Program).Assembly.GetName().Version?.ToString(3),
     attribution = "© OpenStreetMap contributors"
 }));
+
+app.MapPlaceEndpoints();
 
 if (app.Environment.WebRootFileProvider.GetFileInfo("index.html").Exists)
 {

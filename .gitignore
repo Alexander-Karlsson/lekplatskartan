@@ -20,3 +20,8 @@ coverage/
 
 # Local files
 .DS_Store
+
+# Local import data
+data/raw/
+*.osm.pbf
+!tests/fixtures/**/*.osm.pbf

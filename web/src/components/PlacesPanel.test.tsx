@@ -8,6 +8,6 @@ it('renders a named places panel with a Swedish empty state', async () => {
   renderWithQuery(<PlacesPanel />);
 
   const panel = screen.getByRole('region', { name: 'Lekplatser' });
-  expect(within(panel).getByText('Inga lekplatser ännu – dataimporten kommer i nästa steg')).toBeVisible();
+  expect(within(panel).getByText('Inga lekplatser i kartvyn')).toBeVisible();
   expect(await within(panel).findByText('API:t är online')).toBeVisible();
 });
