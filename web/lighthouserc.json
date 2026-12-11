@@ -1,0 +1,39 @@
+{
+  "ci": {
+    "collect": {
+      "url": [
+        "http://localhost:5080/",
+        "http://localhost:5080/lekplats/vanersborg/plaskdammen-vanersborg",
+        "http://localhost:5080/logga-in"
+      ],
+      "numberOfRuns": 3,
+      "settings": {
+        "formFactor": "mobile",
+        "onlyCategories": ["performance", "accessibility"],
+        "chromeFlags": "--enable-unsafe-swiftshader"
+      }
+    },
+    "assert": {
+      "assertMatrix": [
+        {
+          "matchingUrlPattern": "^http://localhost:5080/(?:lekplats/vanersborg/plaskdammen-vanersborg)?$",
+          "assertions": {
+            "categories:performance": ["warn", { "minScore": 0.9, "aggregationMethod": "median-run" }],
+            "categories:accessibility": ["error", { "minScore": 0.95, "aggregationMethod": "median-run" }]
+          }
+        },
+        {
+          "matchingUrlPattern": "^http://localhost:5080/logga-in$",
+          "assertions": {
+            "categories:performance": ["error", { "minScore": 0.9, "aggregationMethod": "median-run" }],
+            "categories:accessibility": ["error", { "minScore": 0.95, "aggregationMethod": "median-run" }]
+          }
+        }
+      ]
+    },
+    "upload": {
+      "target": "filesystem",
+      "outputDir": "artifacts/lighthouse"
+    }
+  }
+}

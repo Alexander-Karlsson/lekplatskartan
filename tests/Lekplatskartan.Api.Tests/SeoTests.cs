@@ -100,6 +100,12 @@ public sealed class SeoTests
                 Assert.Contains("""<meta name="robots" content="noindex">""", html);
                 Assert.DoesNotContain("<link rel=\"canonical\"", html);
             }
+
+            using var unknownRoute = await client.GetAsync("/okand-sida", Ct);
+            Assert.Equal(HttpStatusCode.NotFound, unknownRoute.StatusCode);
+            Assert.Equal("noindex", unknownRoute.Headers.GetValues("X-Robots-Tag").Single());
+            Assert.Contains("""<div id="root"></div>""", await unknownRoute.Content.ReadAsStringAsync(Ct));
+            Assert.Contains("""<div id="root"></div>""", await client.GetStringAsync("/runda", Ct));
         }
         finally
         {

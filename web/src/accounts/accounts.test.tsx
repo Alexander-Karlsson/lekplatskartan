@@ -4,7 +4,7 @@ import type { PlaceDetails } from '../places';
 import { renderWithQuery } from '../test/renderWithQuery';
 import { AccountNavigation } from './AccountNavigation';
 import { LoginPage, RegisterPage } from './AuthPages';
-import { FavoriteAction } from './Favorites';
+import { FavoriteAction } from './FavoriteAction';
 import { ProfilePage } from './ProfilePage';
 import type { Account } from './auth';
 

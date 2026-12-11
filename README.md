@@ -2,7 +2,7 @@
 
 Lekplatskartan is a developer-portfolio project by Alexander Karlsson: a Swedish map for parents who want to find a playground that suits their child's age and the needs of the day. Tags, ratings, photos and experiences from other visitors make it easier to find, for example, a fenced playground with shade or a place that works for a two-year-old.
 
-**Status · PR 6 of 8 complete.** The pilot area is Trollhättan and Vänersborg. Accounts and favourites, tags, ratings, reviews, SEO pages, photos, and community contributions with moderation are in `main`. The next milestone is [PR 7](#milestones).
+**Status · PR 7 of 8 complete.** The pilot area is Trollhättan and Vänersborg. Accounts and favourites, tags, ratings, reviews, SEO pages, photos, community contributions with moderation, and the PWA with accessibility and performance work are in `main` or this branch. The next milestone is [PR 8](#milestones).
 
 ## Features
 
@@ -16,7 +16,7 @@ Lekplatskartan is a developer-portfolio project by Alexander Karlsson: a Swedish
 - Swedish pages per playground and municipality, with their own title, description and sitemap.
 - Light and dark interface. Bottom sheet on narrow screens and a floating side panel from 900 px.
 
-The search field in the top bar is visible but disabled ("Kommer snart"). Place or town search is not built yet.
+The search field in the top bar is enabled and finds places by name or town via `GET /api/places/search`.
 
 ## Screenshots
 
@@ -226,7 +226,7 @@ Production uses SMTP with STARTTLS. Configure `Email:Smtp:Host`, `Port` (default
 - The session cookie `__Host-lekplatskartan` is `HttpOnly`, `Secure` and `SameSite=Lax`, with a sliding 14-day lifetime. The local HTTP profile and Compose explicitly set `Auth:AllowHttp=true` and use `lekplatskartan` with `SecurePolicy=SameAsRequest`.
 - The web app fetches a token from `GET /api/auth/csrf` and sends it as `X-XSRF-TOKEN` on every mutating API call. The API responds with 401 when not signed in, 403 when permissions are insufficient, and 400 for an invalid token on a call that has passed the permission check.
 - Identity stores passwords as PBKDF2 hashes. Five failed password attempts lock the account for 15 minutes. Requests are limited per client IP to 10 sensitive account requests and 600 API requests per minute. The strict IP limit applies even if the same client changes email address. Adjust with `RateLimits:AuthPerMinute` and `RateLimits:ApiPerMinute`. Responses when a limit is reached are 429 with `Retry-After`.
-- The Content Security Policy allows scripts from the same origin, blocks framing and allows MapLibre's worker from the same origin or `blob:`. The map library uses inline styles for the map layout and controls, so `style-src` includes `'unsafe-inline'`. The CSP allows OpenFreeMap and Protomaps map resources. Add exact HTTPS origins to `Map:CspOrigins` for another tile, style or PMTiles host.
+- The Content Security Policy allows scripts from the same origin, blocks framing and allows only workers from the same origin (`worker-src 'self'`). The map library uses inline styles for the map layout and controls, so `style-src` includes `'unsafe-inline'`. The CSP allows OpenFreeMap and Protomaps map resources. Add exact HTTPS origins to `Map:CspOrigins` for another tile, style or PMTiles host.
 - The profile page exports account details, roles, linked sign-ins, favourites and timestamps as JSON. Deletion removes the account and its links from the database and ends the session. `/integritet` and `/villkor` are Swedish drafts. Contact details, processors and retention periods must be decided before launch. [IMY on data rights](https://www.imy.se/privatperson/dataskydd/dina-rattigheter/)
 
 ### Create a Google OAuth client
@@ -399,6 +399,17 @@ dotnet run --project src/Lekplatskartan.Importer -- seed-demo-community
 
 This adds a few pending places, a correction and an open report to the local database, so that the moderator queue has content.
 
+## PWA, accessibility and performance
+
+- **PWA (vite-plugin-pwa).** The app has a Swedish manifest, 192 and 512 px icons, a maskable icon, and an “Installera appen” button when the browser offers installation. The app shell is precached. Offline navigation falls back to `index.html` outside `/api`, `/media`, and the sitemaps. The offline banner says “Du är offline – visar sparade platser”. An available update prompts “Ny version finns – Uppdatera”. The service worker caches only eligible GET requests and CSP uses `worker-src 'self'`.
+- **Offline storage.** Favorites, place details, and place pages use Workbox NetworkFirst. After three seconds on a slow connection, these routes can serve a cached response so saved places open promptly. Cached favorites and place details stay readable offline for up to 30 days, as configured by `ExpirationPlugin`’s `maxAgeSeconds`. Signing out or switching accounts deletes the previous account’s favorites cache entry. Recently viewed places and the Lekplatsrunda are stored in `localStorage` per browser and persist after sign-out and account switches.
+- **Performance.** Routes load on demand, and MapLibre, moderation, and account views load in separate chunks (`manualChunks`). JavaScript loaded from the HTML fell from 1,678.67 kB (478.49 kB gzip) to 381.64 kB (122.45 kB gzip). MapLibre loads separately (1,197.55 kB, 330.59 kB gzip).
+- **Dark mode.** Theme switching can load the dark style while a slow light-style request is still pending, so dark map tiles appear on desktop and mobile.
+- **Search, error pages, and empty states.** The top-bar search is enabled online and finds places by name or town via `GET /api/places/search`. The app uses the glass design for its 404 and 500 pages, including the error boundary. Unknown places return HTTP 404. Search, filters, favorites, the moderation queue, and notifications have empty states.
+- **Lekplatsrunda (`/runda`).** Select places from a place card or the favorites list, reorder them, and open a walking route in Google Maps. The direct link (`https://www.google.com/maps/dir/?api=1`) supports up to 9 waypoints and 11 stops total.
+- **Accessibility checks.** Playwright runs axe on the map, place page, add-place form, moderation queue, and login page in light and dark mode on desktop and mobile. Serious and critical violations fail the tests. Filter chip text and borders have contrast against the fill of at least 5.77:1 in light mode and 7.53:1 in dark mode. Playwright also checks that a viewed favorite can open offline and that previous accounts’ favorites are removed after sign-out or an account switch.
+- **Mobile Lighthouse CI.** `web/lighthouserc.json` measures `/`, a place page, and `/logga-in` three times each. Accessibility must reach 0.95 on all three pages, and login performance must reach 0.90. The map and place page use software WebGL (SwiftShader) in headless Chrome and warn when performance falls below 0.90. Local performance scores were 0.64 for the map and place page and 0.96 for login. All three scored 1.00 for accessibility. Playwright checks the manifest, icons, and active service worker for installability because Lighthouse 12 removed its PWA category. [Before and after measurements](docs/plan.md#pr-7--pwa-tillgänglighet-prestanda-polering-ca-34-kvällar-)
+
 ## SEO
 
 Places have the URL `/lekplats/{kommun-slug}/{plats-slug}` and municipality pages have the URL `/lekplatser/{kommun-slug}`. When the API serves the built web app, the home page, place pages and municipality pages get their own title, description, canonical, Open Graph, Twitter metadata and JSON-LD. Unknown place and municipality pages respond with HTTP 404 and `noindex`. During development with Vite, the page title is updated in the browser.
@@ -436,7 +447,7 @@ docker-compose.yml
 - [x] PR 4 · Tags, ratings, reviews and SEO pages
 - [x] PR 5 · Photos
 - [x] PR 6 · New places, corrections, reports and moderation
-- [ ] PR 7 · PWA, accessibility and performance
+- [x] PR 7 · PWA, accessibility and performance
 - [ ] PR 8 · Operations, observability, launch and optional Google additions
 
 ## Contributing

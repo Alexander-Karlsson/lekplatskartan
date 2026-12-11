@@ -20,14 +20,17 @@ interface PanelProps {
   onClose?: () => void;
   onLocate?: () => void;
   onResetLocation?: () => void;
+  onClearFilters?: () => void;
+  onZoomOut?: () => void;
   locationStatus?: 'pending' | 'denied' | 'unavailable';
   snap?: SheetSnap;
   onSnap?: (snap: SheetSnap) => void;
   detail?: ReactNode;
+  savedPlaces?: ReactNode;
 }
 
 export function PlacesPanel({ places = [], centre, distances, municipalities, truncated, status = 'success',
-  onSelect, onClose, onLocate, onResetLocation, locationStatus, snap = 'peek', onSnap, detail }: PanelProps) {
+  onSelect, onClose, onLocate, onResetLocation, onClearFilters, onZoomOut, locationStatus, snap = 'peek', onSnap, detail, savedPlaces }: PanelProps) {
   const { t } = useTranslation();
   const panel = useRef<HTMLElement>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -60,16 +63,16 @@ export function PlacesPanel({ places = [], centre, distances, municipalities, tr
           {isDetail ? <>
             <h2 className="visually-hidden" id="places-title">{t('placeDetails')}</h2>
             <button type="button" ref={back} className="button button-quiet close-card"
-              aria-label={t('closeDetails')} onClick={() => {
+              onClick={() => {
                 restoringFocus.current = true;
                 onClose?.();
               }}><ArrowLeft size={17} aria-hidden="true" />{t('backToPlaces')}</button>
           </> : <>
             <div className="panel-title">
               <h2 id="places-title">{t('places')}</h2>
-              <p className="result-count" role="status">{status === 'success'
+              {!savedPlaces && <p className="result-count" role="status">{status === 'success'
                 ? t(truncated ? 'countMore' : 'count', { count: places.length })
-                : status === 'pending' ? t('loading') : ''}</p>
+                : status === 'pending' ? t('loading') : ''}</p>}
             </div>
             {onLocate && <button ref={nearby} type="button" className="button button-soft nearby-button" onClick={onLocate}
               disabled={locationStatus === 'pending'}><LocateFixed size={17} aria-hidden="true" />{t('nearMe')}</button>}
@@ -80,7 +83,8 @@ export function PlacesPanel({ places = [], centre, distances, municipalities, tr
         </p>}
         <ViewTransition default="none" update={{ default: 'none', 'place-panel': 'place-panel-fade' }}>
           <div id="places-content" ref={content} className="panel-scroll">
-            {isDetail ? <div className="panel-content place-detail">{detail}</div> :
+            {isDetail ? <div className="panel-content place-detail">{detail}</div> : savedPlaces
+              ? <div className="panel-content">{savedPlaces}</div> :
               <div className="panel-content">
                 {onResetLocation && <button type="button" className="button button-quiet" onClick={onResetLocation}>
                   <MapIcon size={16} aria-hidden="true" />{t('inView')}
@@ -88,7 +92,17 @@ export function PlacesPanel({ places = [], centre, distances, municipalities, tr
                 {truncated && status === 'success' && <p className="panel-note">{t('zoomForMore')}</p>}
                 {status === 'error' && <p className="panel-note" role="alert">{t('error')}</p>}
                 {status === 'success' && (places.length === 0
-                  ? <div className="empty-state"><PlaceIcon kind="playground" /><p>{t(distances ? 'nearbyEmpty' : 'empty')}</p></div>
+                  ? <div className="empty-state">
+                    <PlaceIcon kind="playground" />
+                    <div className="empty-state-content">
+                      <p>{t(onClearFilters ? 'filterEmpty' : distances ? 'nearbyEmpty' : 'empty')}</p>
+                      {onClearFilters
+                        ? <button className="button button-soft" type="button" onClick={onClearFilters}>{t('filterEmptyAction')}</button>
+                        : !distances && onZoomOut && <button className="button button-soft" type="button" onClick={onZoomOut}>
+                          {t('broadenMap')}
+                        </button>}
+                    </div>
+                  </div>
                   : <ul className="place-list">
                     {sorted.slice(0, 50).map(place => {
                       const { id, name, kind, municipalityCode } = place.properties;
@@ -116,6 +130,7 @@ export function PlacesPanel({ places = [], centre, distances, municipalities, tr
                 <ApiStatus />
               </div>}
             <footer className="account-footer">
+              <Link to="/runda">{t('round.title')}</Link>
               <Link to="/rapportera">{t('moderation.reportPage')}</Link>
             </footer>
           </div>

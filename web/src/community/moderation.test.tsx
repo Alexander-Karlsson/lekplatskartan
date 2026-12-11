@@ -5,7 +5,8 @@ import type { PlaceDetails } from '../places';
 import { renderWithQuery } from '../test/renderWithQuery';
 import { NotificationsPage } from './CommunityPages';
 import { ModeratorPage } from './ModeratorPage';
-import { ReportDialog, ReportPage } from './ReportDialog';
+import { ReportDialog } from './ReportDialog';
+import { ReportPage } from './ReportPage';
 import { SuggestionButton } from './SuggestionDialog';
 
 const account: Account = {
@@ -130,7 +131,8 @@ it('filters the moderation queue and requires a reason before submitting a decis
   fireEvent.change(reason, { target: { value: 'Platsen finns vid stigen.' } });
   fireEvent.click(save);
   expect(await screen.findByText('Beslutet har sparats.')).toBeVisible();
-  expect(await screen.findByText('Det finns inget att visa här.')).toBeVisible();
+  expect(await screen.findByText('Inga ärenden matchar det här urvalet.')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Rensa filter' })).toBeVisible();
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   expect(requestBody(fetcher, decisionPath)).toEqual({
     decision: 'approve', reason: 'Platsen finns vid stigen.', statementOfReasons: '',

@@ -8,6 +8,7 @@ import { PlaceTags } from '../community/PlaceTags';
 import { PlaceReviews } from '../community/PlaceReviews';
 import { PhotoGallery } from '../photos/PhotoGallery';
 import { RatingSummary } from '../community/RatingSummary';
+import { RoundAction } from '../round/RoundSelection';
 import type { PlaceDetails } from '../places';
 
 export function PlaceCard({ place, favoriteAction, signedIn = false, authPending }: {
@@ -29,6 +30,7 @@ export function PlaceCard({ place, favoriteAction, signedIn = false, authPending
       <div className="place-card-actions">
         <RatingSummary average={place.rating_avg} count={place.rating_count} empty={Boolean(place.tags)} />
         {favoriteAction}
+        <RoundAction place={place} />
         {place.municipalitySlug && place.municipalityName &&
           <Link className="button button-quiet" to={`/lekplatser/${encodeURIComponent(place.municipalitySlug)}`}>
             {place.municipalityName}

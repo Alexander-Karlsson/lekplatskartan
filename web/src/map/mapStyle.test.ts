@@ -11,6 +11,32 @@ describe('selectMapStyle', () => {
     });
   });
 
+  it('applies the dark palette while preserving the basemap tile and asset URLs', () => {
+    const dark = selectMapStyle({}, 'dark');
+    const light = selectMapStyle({}, 'light');
+    const style: StyleSpecification = {
+      version: 8,
+      sources: { openmaptiles: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' } },
+      glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+      sprite: 'https://tiles.openfreemap.org/sprites/ofm/ofm',
+      layers: [
+        { id: 'background', type: 'background', paint: { 'background-color': '#0c0c0c' } },
+        { id: 'water', type: 'fill', source: 'openmaptiles', 'source-layer': 'water' },
+      ],
+    };
+    expect(dark.style).not.toBe(light.style);
+    expect(dark.transformStyle?.(undefined, style)).toMatchObject({
+      glyphs: style.glyphs,
+      sprite: style.sprite,
+      sources: style.sources,
+      layers: [
+        { id: 'background', paint: { 'background-color': '#1a1f21' } },
+        { id: 'water', source: 'openmaptiles', 'source-layer': 'water', paint: { 'fill-color': '#253239' } },
+      ],
+    });
+    expect(light.transformStyle?.(undefined, style).layers).toEqual(style.layers);
+  });
+
   it('keeps a custom style URL across themes', () => {
     const env = { VITE_MAP_STYLE_URL: ' https://example.org/style.json ' };
     expect(selectMapStyle(env).style).toBe('https://example.org/style.json');

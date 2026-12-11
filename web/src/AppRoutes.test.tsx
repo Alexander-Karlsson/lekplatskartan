@@ -23,10 +23,41 @@ function renderRoute(path: string, account: Account | null, responses: Record<st
   return fetcher;
 }
 
+it('shows a 404 with a way back to the map for an unknown route', async () => {
+  const fetcher = renderRoute('/okand-sida', null);
+
+  expect(await screen.findByRole('heading', { name: 'Sidan hittades inte' })).toBeVisible();
+  expect(screen.getByText('404')).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Tillbaka till kartan' })).toHaveAttribute('href', '/');
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+it('plans a round from favorites and updates the walking link when stops move', async () => {
+  const first = { id: 'first', name: 'Ängens lekplats', kind: 'playground', lat: 58.31, lon: 12.32 };
+  const second = { id: 'second', name: 'Plaskdammen', kind: 'splash_pad', lat: 58.38, lon: 12.33 };
+  renderRoute('/favoriter', user, { '/api/me/favorites': [first, second] });
+
+  try {
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Ta med Ängens lekplats i rundan' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ta med Plaskdammen i rundan' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Lekplatsrunda' }));
+
+    const directions = await screen.findByRole('link', { name: 'Öppna i Google Maps' });
+    expect(new URL((directions as HTMLAnchorElement).href).searchParams.get('origin')).toBe('58.31,12.32');
+    fireEvent.click(screen.getByRole('button', { name: 'Flytta upp Plaskdammen' }));
+    expect(new URL((directions as HTMLAnchorElement).href).searchParams.get('origin')).toBe('58.38,12.33');
+    expect(JSON.parse(localStorage.getItem('lekplatskartan:round')!)).toMatchObject([{ id: 'second' }, { id: 'first' }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Ta bort Ängens lekplats' }));
+    expect(screen.getByRole('button', { name: 'Öppna i Google Maps' })).toBeDisabled();
+  } finally {
+    localStorage.removeItem('lekplatskartan:round');
+  }
+});
+
 it('renders the public reporting form and contact point at /rapportera', async () => {
   renderRoute('/rapportera', null, { '/api/reports/contact': { email: 'reports@example.test' } });
 
-  expect(screen.getByRole('heading', { name: 'Rapportera innehåll' })).toBeVisible();
+  expect(await screen.findByRole('heading', { name: 'Rapportera innehåll' })).toBeVisible();
   expect(await screen.findByText('reports@example.test')).toBeVisible();
   expect(await screen.findByLabelText('Länk till innehållet')).toBeRequired();
   expect(screen.getByRole('checkbox', { name: 'Jag intygar i god tro att uppgifterna är korrekta' })).toBeRequired();
@@ -39,7 +70,7 @@ it('renders notifications and the unread count for a signed-in user at /notiser'
     },
   });
 
-  expect(screen.getByRole('heading', { name: 'Notiser' })).toBeVisible();
+  expect(await screen.findByRole('heading', { name: 'Notiser' })).toBeVisible();
   expect(await screen.findByRole('heading', { name: 'Ditt innehåll har dolts' })).toBeVisible();
   expect(screen.getByRole('button', { name: 'Markera som läst' })).toBeVisible();
   expect(within(screen.getByRole('contentinfo')).getByRole('link', { name: 'Rapportera innehåll' }))
@@ -66,7 +97,7 @@ it('lists the signed-in user’s submissions and suggestions at /mina-bidrag', a
     },
   });
 
-  expect(screen.getByRole('heading', { name: 'Mina bidrag' })).toBeVisible();
+  expect(await screen.findByRole('heading', { name: 'Mina bidrag' })).toBeVisible();
   const submission = await screen.findByRole('heading', { name: 'Nya lekplatsen' });
   const suggestion = await screen.findByRole('heading', { name: 'Plaskdammen' });
   expect(within(submission.closest('li')!).getByText('Väntar på granskning')).toBeVisible();
@@ -96,7 +127,7 @@ it('renders the unified queue at /moderering and navigates to the audit log', as
 it('renders photo moderation at /moderering/foton with links to the other moderation views', async () => {
   renderRoute('/moderering/foton', moderator, { '/api/moderation/photos?status=pending': [] });
 
-  expect(screen.getByRole('heading', { name: 'Fotogranskning' })).toBeVisible();
+  expect(await screen.findByRole('heading', { name: 'Fotogranskning' })).toBeVisible();
   expect(await screen.findByText('Inga foton att granska.')).toBeVisible();
   expect(screen.getByRole('link', { name: 'Foton' })).toHaveAttribute('aria-current', 'page');
   expect(screen.getByRole('link', { name: 'Kö' })).toHaveAttribute('href', '/moderering');

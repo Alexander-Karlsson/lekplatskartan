@@ -33,12 +33,12 @@ it('renders a Swedish app bar, empty places panel and visible map attribution', 
 
   const header = screen.getByRole('banner');
   expect(within(header).getByRole('heading', { name: 'Lekplatskartan' })).toBeVisible();
-  expect(within(header).getByRole('searchbox', { name: 'Sök lekplats eller ort – kommer snart' })).toBeDisabled();
+  expect(within(header).getByRole('searchbox', { name: 'Sök lekplats eller ort' })).toBeEnabled();
   expect(await screen.findByText('Inga lekplatser i kartvyn')).toBeVisible();
   expect(screen.getByRole('button', { name: 'Lägg till plats' })).toBeVisible();
   expect(screen.getByRole('link', { name: 'Rapportera innehåll' })).toHaveAttribute('href', '/rapportera');
 
-  const map = screen.getByRole('region', { name: 'Karta över Trollhättan och Vänersborg' });
+  const map = await screen.findByRole('region', { name: 'Karta över Trollhättan och Vänersborg' });
   const osmCredit = within(map).getByRole('link', { name: '© OpenStreetMap contributors' });
   expect(osmCredit).toBeVisible();
   expect(osmCredit).toHaveAttribute('href', 'https://www.openstreetmap.org/copyright');
@@ -47,6 +47,37 @@ it('renders a Swedish app bar, empty places panel and visible map attribution', 
     fitBoundsOptions: { padding: expect.any(Object) },
   });
   expect(await screen.findByText('API:t är online')).toBeVisible();
+});
+
+it('lets the user clear a search with no hits', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url === '/api/me') return new Response(null, { status: 401 });
+    if (url.startsWith('/api/places?')) return Response.json({ features: [], truncated: false });
+    return Response.json([]);
+  }));
+  renderWithQuery(<App />);
+  const search = screen.getByRole('searchbox', { name: 'Sök lekplats eller ort' });
+  fireEvent.change(search, { target: { value: 'Ingenstans' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Sök' }));
+  expect(await screen.findByText(/Vi hittade inga lekplatser/)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Rensa sökning' }));
+  expect(search).toHaveValue('');
+  expect(search).toHaveFocus();
+});
+
+it.each([
+  [404, 'Lekplatsen hittades inte'],
+  [503, 'Något gick fel'],
+])('shows an error page when the place API responds with %i', async (status, heading) => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url === '/api/places/saknas?municipality=trollhattan') return new Response(null, { status });
+    if (url === '/api/me') return new Response(null, { status: 401 });
+    if (url.startsWith('/api/places?')) return Response.json({ features: [], truncated: false });
+    return Response.json([]);
+  }));
+  renderWithQuery(<App />, '/lekplats/trollhattan/saknas');
+  expect(await screen.findByRole('heading', { name: heading })).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Tillbaka till kartan' })).toHaveAttribute('href', '/');
 });
 
 it('uses the map pin and coordinates to add a place only after validation and duplicate confirmation', async () => {
@@ -63,6 +94,7 @@ it('uses the map pin and coordinates to add a place only after validation and du
   });
   vi.stubGlobal('fetch', fetcher);
   renderWithQuery(<App />);
+  await screen.findByRole('region', { name: 'Karta över Trollhättan och Vänersborg' });
   await screen.findByLabelText('Kontomeny för Platsskapare');
   fireEvent.click(screen.getByRole('button', { name: 'Lägg till plats' }));
   expect(screen.getByRole('heading', { name: 'Välj plats på kartan' })).toHaveFocus();
@@ -209,6 +241,7 @@ it('routes custom zoom and compass buttons to the map camera', async () => {
     return Response.json(url.startsWith('/api/places') ? { features: [], truncated: false } : []);
   }));
   renderWithQuery(<App />);
+  await screen.findByRole('region', { name: 'Karta över Trollhättan och Vänersborg' });
   const controls = screen.getByRole('group', { name: 'Kartverktyg' });
   fireEvent.click(within(controls).getByRole('button', { name: 'Zooma in' }));
   fireEvent.click(within(controls).getByRole('button', { name: 'Zooma ut' }));

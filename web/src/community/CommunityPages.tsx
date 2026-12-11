@@ -27,7 +27,13 @@ function Notifications({ userId }: { userId: string }) {
     onSuccess: () => client.invalidateQueries({ queryKey: ['notifications', userId] }),
   });
   return <>
-    <QueryFeedback pending={list.isPending} error={list.isError} empty={list.data?.items.length === 0} />
+    <QueryFeedback pending={list.isPending} error={list.isError} />
+    {list.isSuccess && list.data.items.length === 0 && <div className="empty-state">
+      <div className="empty-state-content">
+        <p>{t('moderation.notificationsEmpty')}</p>
+        <Link className="button button-soft" to="/mina-bidrag">{t('moderation.contributions')}</Link>
+      </div>
+    </div>}
     {read.isError && <p role="alert">{t('moderation.saveError')}</p>}
     <ul className="moderation-list">{list.data?.items.map(item => <li key={item.id} data-unread={!item.readAt}>
       <p className="moderation-meta">{moderationDate(item.createdAt)}</p>

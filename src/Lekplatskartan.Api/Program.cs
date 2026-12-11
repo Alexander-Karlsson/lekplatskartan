@@ -5,6 +5,7 @@ using Lekplatskartan.Api.Endpoints;
 using Lekplatskartan.Api.Seo;
 using Lekplatskartan.Api.Photos;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -16,6 +17,11 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(connectionString, postgres => postgres.UseNetTopologySuite()));
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("postgres", tags: ["ready"]);
 builder.Services.AddOpenApi();
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+    options.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat(["text/javascript"]);
+});
 builder.AddAccounts();
 builder.Services.AddPhotos(builder.Configuration);
 
@@ -76,8 +82,25 @@ app.MapFallback("/api/{**path}", () => Results.Problem(statusCode: 404));
 if (app.Environment.WebRootFileProvider.GetFileInfo("index.html").Exists)
 {
     app.UseMiddleware<SpaSeoMiddleware>();
+    app.UseWhen(context => context.Request.Path.StartsWithSegments("/assets"), assets => assets.UseResponseCompression());
     app.UseStaticFiles();
-    app.MapFallbackToFile("index.html");
+    string[] spaRoutes =
+    [
+        "/", "/lekplats/{municipality}/{slug}", "/lekplatser/{municipality}",
+        "/logga-in", "/registrera", "/bekrafta-epost", "/glomt-losenord", "/aterstall-losenord",
+        "/rapportera", "/notiser", "/mina-bidrag", "/moderering", "/moderering/logg", "/moderering/foton",
+        "/profil", "/favoriter", "/integritet", "/villkor", "/runda"
+    ];
+    foreach (var route in spaRoutes)
+    {
+        app.MapFallbackToFile(route, "index.html");
+    }
+
+    app.MapFallback(async (HttpContext ctx, SpaTemplate template) =>
+    {
+        ctx.Response.Headers["X-Robots-Tag"] = "noindex";
+        return Results.Content(await template.Read(), "text/html", statusCode: StatusCodes.Status404NotFound);
+    }).WithMetadata(new HttpMethodMetadata([HttpMethods.Get, HttpMethods.Head]));
 }
 
 app.UseRouting();

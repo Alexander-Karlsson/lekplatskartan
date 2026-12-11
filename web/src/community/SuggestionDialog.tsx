@@ -3,7 +3,7 @@ import { useId, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router';
 import { api, ApiError, mutate, withReturnUrl } from '../accounts/api';
-import { MapView } from '../map/MapView';
+import { LazyMapView } from '../map/LazyMapView';
 import { PhotoDialog } from '../photos/PhotoDialog';
 import { emptyPlaces, type Bounds, type PlaceDetails } from '../places';
 import { coordinatePair, Coordinates } from './AddPlace';
@@ -90,7 +90,7 @@ function SuggestionForm({ place }: { place: PlaceDetails }) {
     {kind === 'name' && <label>{t('moderation.newName')}<input name="name" required maxLength={120} /></label>}
     {kind === 'wrong_location' && <>
       <div className="suggestion-map">
-        <MapView initialBounds={bounds} mobile={false} compact features={emptyPlaces} target={null} onViewport={() => {}}
+        <LazyMapView initialBounds={bounds} mobile={false} compact features={emptyPlaces} target={null} onViewport={() => {}}
           onSelect={() => {}} onRotate={() => {}} pick={{ position: pin, onPick: ([lon, lat]) => {
             setLatitude(lat.toFixed(6)); setLongitude(lon.toFixed(6));
           } }} />

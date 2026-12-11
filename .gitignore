@@ -16,6 +16,7 @@ coverage/
 *.tsbuildinfo
 web/playwright-report/
 web/test-results/
+web/.lighthouseci/
 .env
 .env.*
 !.env.example

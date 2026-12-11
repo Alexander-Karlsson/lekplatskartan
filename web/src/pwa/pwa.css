@@ -1,0 +1,55 @@
+#root:has(> .pwa-controls :is(button, p)) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+#root:has(> .pwa-controls :is(button, p)) > :is(.app, .account-page) {
+  position: relative;
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
+.pwa-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 12px;
+  padding-inline: var(--edge-left) var(--edge-right);
+  color: var(--color-ink);
+  background: var(--color-surface);
+}
+
+.pwa-controls:has(button, p) {
+  padding-block-start: max(2px, env(safe-area-inset-top));
+  border-block-end: 1px solid var(--color-line);
+}
+
+.pwa-controls :is(a, button) { min-height: 44px; }
+.pwa-controls p { margin: 0; }
+
+.pwa-update {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 8px;
+}
+
+.recent-places ul {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.recent-places a {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+}
+
+.route-loading {
+  padding: var(--edge-top) var(--edge-right) var(--edge-bottom) var(--edge-left);
+}

@@ -168,6 +168,15 @@ internal static class AccountEndpoints
     private static async Task<IResult> Favorites(HttpContext ctx, UserManager<AppUser> users, AppDbContext db, CancellationToken ct)
     {
         var userId = UserId(ctx, users);
+        const string accountHeader = "X-Lekplatskartan-Account";
+        var accountId = userId.ToString();
+        if (ctx.Request.Headers.TryGetValue(accountHeader, out var requestedAccount) &&
+            !string.Equals(requestedAccount.ToString(), accountId, StringComparison.Ordinal))
+        {
+            return Results.Forbid();
+        }
+        // The service worker verifies the response owner before storing an offline copy.
+        ctx.Response.Headers[accountHeader] = accountId;
         var favorites = await db.Favorites.AsNoTracking().Where(f => f.UserId == userId && f.Place.Status == PlaceStatus.Active)
             .OrderByDescending(f => f.CreatedAt).ThenBy(f => f.PlaceId)
             .Select(f => new

@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { confirmEmail, login, password, registerUser, signInAsModerator } from './accountHelpers';
+import { confirmEmail, expandPlaceList, login, password, registerUser, signInAsModerator } from './accountHelpers';
 
-test('registers, saves a favorite, votes, reviews, exports data and deletes the account', async ({ page }) => {
+test('registers, saves a favorite, votes, reviews, exports data and deletes the account', async ({ page, isMobile }) => {
   const email = `e2e-${randomUUID()}@example.test`;
   await page.goto('/registrera');
   await page.getByLabel('Visningsnamn').fill('Testförälder');
@@ -21,6 +21,7 @@ test('registers, saves a favorite, votes, reviews, exports data and deletes the 
   await login(page, email);
   const menu = page.getByLabel('Kontomeny för Testförälder');
   await expect(menu).toBeVisible();
+  await expandPlaceList(page, isMobile);
   await page.getByRole('button', { name: /Plaskdammen/ }).click();
   await page.getByRole('button', { name: 'Spara som favorit' }).click();
   await expect(page.getByRole('button', { name: 'Ta bort favorit' })).toHaveAttribute('aria-pressed', 'true');
@@ -121,9 +122,10 @@ test('renders OpenFreeMap tiles under the production SPA CSP', async ({ page }) 
   expect(violations).toEqual([]);
 });
 
-test('switches map themes in place and keeps the place panel usable', async ({ page }) => {
+test('switches map themes in place and keeps the place panel usable', async ({ page, isMobile }) => {
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
   await page.goto('/');
+  await expandPlaceList(page, isMobile);
   const place = page.getByRole('button', { name: /Plaskdammen/ });
   await expect(place).toBeVisible();
   const canvas = page.locator('canvas.maplibregl-canvas');
@@ -139,25 +141,24 @@ test('switches map themes in place and keeps the place panel usable', async ({ p
 
   await place.click();
   await expect(page.getByRole('heading', { name: 'Plaskdammen' })).toBeVisible();
-  await page.getByRole('button', { name: 'Stäng platskort' }).click();
+  await page.getByRole('button', { name: 'Alla lekplatser' }).click();
   const zoomRequest = page.waitForRequest(request => new URL(request.url()).pathname === '/api/places' &&
     new URL(request.url()).searchParams.has('bbox'));
   await page.getByRole('button', { name: 'Zooma ut' }).click();
   await zoomRequest;
 });
 
-test.describe('mobile', () => {
-  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-
-  test('opens the map and login form at a mobile viewport', async ({ page }) => {
-    await page.goto('/');
-    await expect(page.getByRole('region', { name: 'Karta över Trollhättan och Vänersborg' })).toBeVisible();
-    const sheet = page.getByTestId('sheet-handle');
+test('opens the map and login form at the project viewport', async ({ page, viewport, isMobile }) => {
+  await page.goto('/');
+  await expect(page.getByRole('region', { name: 'Karta över Trollhättan och Vänersborg' })).toBeVisible();
+  const place = page.getByRole('button', { name: /Plaskdammen/ });
+  const sheet = page.getByTestId('sheet-handle');
+  if (isMobile) {
     await expect(sheet).toHaveAttribute('aria-expanded', 'false');
-    await expect(page.getByRole('button', { name: /Plaskdammen/ })).toBeHidden();
+    await expect(place).toBeHidden();
     await sheet.click();
     await expect(sheet).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.getByRole('button', { name: /Plaskdammen/ })).toBeVisible();
+    await expect(place).toBeVisible();
     const frame = page.getByRole('region', { name: 'Lekplatser' });
     await sheet.press('ArrowUp');
     await expect(frame).toHaveAttribute('data-snap', 'full');
@@ -174,14 +175,17 @@ test.describe('mobile', () => {
     await page.mouse.move(start.x, start.y - 270, { steps: 20 });
     await page.mouse.up();
     await expect(frame).toHaveAttribute('data-snap', 'half');
-    await page.getByRole('button', { name: /Plaskdammen/ }).click();
-    await expect(page.getByRole('heading', { name: 'Plaskdammen' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Platsuppgifter' })).toHaveAttribute('data-snap', 'half');
-    await page.getByRole('link', { name: 'Logga in', exact: true }).click();
-    await expect(page.getByLabel('E-postadress')).toBeVisible();
-    await expect(page.getByLabel('Lösenord', { exact: true })).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  });
+  } else {
+    await expect(sheet).toBeHidden();
+    await expect(place).toBeVisible();
+  }
+  await place.click();
+  await expect(page.getByRole('heading', { name: 'Plaskdammen' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Platsuppgifter' })).toHaveAttribute('data-snap', 'half');
+  await page.getByRole('link', { name: 'Logga in', exact: true }).click();
+  await expect(page.getByLabel('E-postadress')).toBeVisible();
+  await expect(page.getByLabel('Lösenord', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport!.width);
 });
 
 test('completes Google OAuth and signs in again through the real application callback', async ({ page }) => {
@@ -266,17 +270,25 @@ test('holds a new user’s photo privately until a moderator approves it', async
     const adminPage = await admin.newPage();
     await signInAsModerator(adminPage);
     await adminPage.getByRole('link', { name: 'Foton', exact: true }).click();
-    const item = adminPage.getByRole('listitem').filter({ has: adminPage.getByRole('heading', { name: 'Plaskdammen' }) });
-    await expect(item.getByText('Inget ansikte upptäckt')).toBeVisible();
-    const preview = await admin.request.get(`/api/moderation/photos/${id}/preview`);
+    const previewPath = `/api/moderation/photos/${id}/preview`;
+    const item = adminPage.getByRole('listitem').filter({ has: adminPage.locator(`img[src="${previewPath}"]`) });
+    await expect(item.getByText('Inget ansikte upptäckt')).toBeVisible({ timeout: 15_000 });
+    const preview = await admin.request.get(previewPath);
+    expect(preview.ok()).toBe(true);
     expect(preview.headers()['content-type']).toBe('image/webp');
     await item.getByRole('button', { name: 'Godkänn' }).click();
     await adminPage.getByLabel('Motivering (minst 10 tecken)').fill('Fotot visar lekplatsens utrustning.');
     await adminPage.getByRole('button', { name: 'Spara beslut' }).click();
     await expect(adminPage.getByText('Fotot godkändes.')).toBeVisible();
 
+    const approvedListing = publicPage.waitForResponse(response => response.url() === listing.url() && response.ok());
     await publicPage.reload();
-    await publicGallery.getByRole('button', { name: /Visa foto/ }).first().click();
+    const approved = (await (await approvedListing).json() as { id: string; thumbnailUrl: string | null }[])
+      .filter(photo => photo.thumbnailUrl);
+    const position = approved.findIndex(photo => photo.id === id);
+    expect(position).toBeGreaterThanOrEqual(0);
+    const thumbnail = publicGallery.getByRole('button', { name: `Visa foto ${position + 1} av ${approved.length}` });
+    await thumbnail.click();
     const image = publicPage.getByRole('dialog').getByRole('img');
     await expect(image).toBeVisible();
     await expect.poll(() => image.evaluate(node => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
@@ -286,7 +298,7 @@ test('holds a new user’s photo privately until a moderator approves it', async
     await publicPage.keyboard.press('Escape');
     await expect(publicPage.getByRole('dialog')).toHaveCount(0);
 
-    await publicGallery.getByRole('button', { name: /Visa foto/ }).first().click();
+    await thumbnail.click();
     await publicPage.getByRole('button', { name: 'Rapportera foto' }).click();
     await publicPage.getByLabel('Anledning').selectOption('visar_barn');
     await publicPage.getByLabel('Beskriv problemet').fill('Kontrollera om bilden visar barn.');

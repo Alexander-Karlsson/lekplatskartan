@@ -122,6 +122,7 @@ export function usePlace(id: string | undefined, municipality: string | undefine
     queryKey: ['place', id, municipality, userId],
     queryFn: ({ signal }) => api<PlaceDetails>(`/api/places/${encodeURIComponent(id!)}${suffix}`, { signal }),
     retry: false,
+    networkMode: 'offlineFirst',
     enabled: id !== undefined,
   });
 }

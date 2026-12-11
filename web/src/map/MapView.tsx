@@ -45,16 +45,21 @@ if (basemaps.light.usesPmtiles) {
 
 export function MapView({ ref, initialBounds, features, selectedId, target, mobile, onViewport, onSelect, onRotate, pick, compact }: MapViewProps) {
   const { t } = useTranslation();
-  const map = useRef<MapRef>(null);
+  const [map, setMap] = useState<MapRef | null>(null);
   const [pointer, setPointer] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const theme = useMediaQuery('(prefers-color-scheme: dark)') ? 'dark' : 'light';
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const basemap = basemaps[theme];
   const [initialBasemap] = useState(basemap);
+  const [initialTarget] = useState(target);
   const appliedStyle = useRef(initialBasemap.style);
   const [west, south, east, north] = initialBounds;
-  const initialViewState = {
+  const initialViewState = initialTarget ? {
+    longitude: initialTarget.position[0],
+    latitude: initialTarget.position[1],
+    zoom: initialTarget.zoom,
+  } : {
     bounds: [[west, south], [east, north]] as [Position, Position],
     fitBoundsOptions: { padding: compact ? 24 : mobile
       ? { top: 150, right: 44, bottom: 166, left: 28 }
@@ -62,26 +67,28 @@ export function MapView({ ref, initialBounds, features, selectedId, target, mobi
   };
 
   useImperativeHandle(ref, () => ({
-    zoomIn: () => map.current?.zoomIn(reducedMotion ? { duration: 0 } : undefined),
-    zoomOut: () => map.current?.zoomOut(reducedMotion ? { duration: 0 } : undefined),
-    resetNorth: () => map.current?.resetNorth(reducedMotion ? { duration: 0 } : undefined),
-  }), [reducedMotion]);
+    zoomIn: () => map?.zoomIn(reducedMotion ? { duration: 0 } : undefined),
+    zoomOut: () => map?.zoomOut(reducedMotion ? { duration: 0 } : undefined),
+    resetNorth: () => map?.resetNorth(reducedMotion ? { duration: 0 } : undefined),
+  }), [map, reducedMotion]);
 
   useEffect(() => {
-    if (!loaded || !map.current || appliedStyle.current === basemap.style) return;
+    if (!map || appliedStyle.current === basemap.style) return;
     appliedStyle.current = basemap.style;
-    // Source and Layer subscribe to styledata and restore the place overlay after setStyle.
-    map.current.getMap().setStyle(basemap.style, { transformStyle: basemap.transformStyle });
-  }, [basemap, loaded]);
+    const instance = map.getMap();
+    // Cancel a pending style so its load event cannot hold up the new theme's transform.
+    if (!instance.isStyleLoaded()) instance.setStyle(null, { transformStyle: undefined });
+    instance.setStyle(basemap.style, { transformStyle: basemap.transformStyle, diff: false });
+  }, [basemap, map]);
 
   useEffect(() => {
-    if (!target || !loaded || !map.current) return;
-    const { clientHeight } = map.current.getContainer();
+    if (!target || !loaded || !map) return;
+    const { clientHeight } = map.getContainer();
     const offset: Position = mobile ? [0, -Math.round(clientHeight * 0.16)] : [176, 12];
     const options = { center: target.position, zoom: target.zoom, offset };
-    if (reducedMotion) map.current.easeTo({ ...options, duration: 0 });
-    else map.current.flyTo(options);
-  }, [target, loaded, mobile, reducedMotion]);
+    if (reducedMotion || target === initialTarget) map.easeTo({ ...options, duration: 0 });
+    else map.flyTo(options);
+  }, [target, initialTarget, loaded, map, mobile, reducedMotion]);
 
   function reportViewport(instance: LibreMap) {
     const bounds = instance.getBounds();
@@ -105,10 +112,12 @@ export function MapView({ ref, initialBounds, features, selectedId, target, mobi
     <section className="map" aria-label={t('map')}>
       <div className="map-canvas">
         <Map
-          ref={map}
+          ref={setMap}
           initialViewState={initialViewState}
           mapStyle={initialBasemap.style}
           transformStyle={initialBasemap.transformStyle}
+          pixelRatio={mobile ? Math.min(window.devicePixelRatio, 1.5) : undefined}
+          {...(mobile || reducedMotion ? { fadeDuration: 0 } : {})}
           attributionControl={false}
           locale={t('mapControls', { returnObjects: true })}
           interactiveLayerIds={['place-clusters', 'place-pins']}
