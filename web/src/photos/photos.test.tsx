@@ -75,7 +75,7 @@ it('checks photo MIME, bytes and terms, shows progress and displays pending stat
     path === '/api/photos/limits' ? { maxBytes: 32 } : uploaded ? [pending] : [],
   )));
   vi.stubGlobal('URL', Object.assign(class extends URL {}, {
-    createObjectURL: vi.fn(() => 'blob:photo-preview'), revokeObjectURL: vi.fn(),
+    createObjectURL: vi.fn(() => 'blob:http://localhost/photo-preview'), revokeObjectURL: vi.fn(),
   }));
   vi.mocked(uploadPhoto).mockImplementation(async (_placeId, _file, _signal, progress) => {
     progress(42);
@@ -93,7 +93,7 @@ it('checks photo MIME, bytes and terms, shows progress and displays pending stat
   expect(screen.getByRole('alert')).toHaveTextContent('Bilden måste innehålla data');
   const actual = new File(['mock-contents'], 'parken.png', { type: 'image/png' });
   fireEvent.change(picker, { target: { files: [actual] } });
-  expect(screen.getByRole('img', { name: 'Förhandsvisning av vald bild' })).toHaveAttribute('src', 'blob:photo-preview');
+  expect(screen.getByRole('img', { name: 'Förhandsvisning av vald bild' })).toHaveAttribute('src', 'blob:http://localhost/photo-preview');
   expect(submit).toBeDisabled();
   fireEvent.click(screen.getByRole('checkbox', { name: /inga identifierbara personer/ }));
   fireEvent.submit(submit.closest('form')!);
