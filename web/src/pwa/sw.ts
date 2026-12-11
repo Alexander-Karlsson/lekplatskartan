@@ -5,7 +5,10 @@ import { ExpirationPlugin } from "workbox-expiration";
 import { cleanupOutdatedCaches, getCacheKeyForURL, matchPrecache, precacheAndRoute, type PrecacheEntry } from "workbox-precaching";
 import { registerRoute } from "workbox-routing";
 import { NetworkFirst, NetworkOnly } from "workbox-strategies";
-import { accountHeader, favoritesCache, favoritesCacheKey, favoritesPath, isAppNavigation, isPlaceDetail, isPlacePage } from "./cache";
+import {
+  accountHeader, favoritesCache, favoritesCacheKey, favoritesPath, isAppNavigation, isPlaceDetail, isPlacePage,
+  placeDetailResponseForCache,
+} from "./cache";
 
 declare const self: ServiceWorkerGlobalScope & { __WB_MANIFEST: (string | PrecacheEntry)[] };
 
@@ -17,11 +20,13 @@ cleanupOutdatedCaches();
 precacheAndRoute(self.__WB_MANIFEST);
 
 const maxAgeSeconds = 30 * 24 * 60 * 60;
+const networkTimeoutSeconds = 3;
 const shell = "index.html";
 
 registerRoute(({ sameOrigin, request, url }) => sameOrigin && request.mode !== "navigate"
   && url.pathname === favoritesPath && !url.search && request.headers.has(accountHeader), new NetworkFirst({
   cacheName: favoritesCache,
+  networkTimeoutSeconds,
   plugins: [{
     cacheKeyWillBeUsed: async ({ request }) => favoritesCacheKey(request.url, request.headers.get(accountHeader)!),
     cacheWillUpdate: async ({ request, response }) => response.status === 200
@@ -39,15 +44,9 @@ registerRoute(({ sameOrigin, request, url }) => sameOrigin && request.mode !== "
 
 registerRoute(({ sameOrigin, request, url }) => sameOrigin && request.mode !== "navigate" && isPlaceDetail(url), new NetworkFirst({
   cacheName: "lekplatskartan-place-details-v1",
+  networkTimeoutSeconds,
   plugins: [{
-    cacheWillUpdate: async ({ response }) => {
-      if (response.status !== 200 || !response.headers.get("content-type")?.includes("application/json")) return null;
-      const place = await response.json();
-      // The live API response can include account-specific contributions.
-      delete place.myVotes;
-      delete place.myReview;
-      return Response.json(place);
-    },
+    cacheWillUpdate: ({ response }) => placeDetailResponseForCache(response),
   }, new ExpirationPlugin({ maxEntries: 60, maxAgeSeconds })],
 }));
 
@@ -57,6 +56,7 @@ const offlineShell = {
 
 registerRoute(({ sameOrigin, request, url }) => sameOrigin && request.mode === "navigate" && isPlacePage(url), new NetworkFirst({
   cacheName: "lekplatskartan-place-pages-v1",
+  networkTimeoutSeconds,
   plugins: [{
     cacheKeyWillBeUsed: async ({ request }) => {
       const url = new URL(request.url);
