@@ -1,14 +1,26 @@
 # Lekplatskartan
 
-Lekplatskartan är en svensk karta för föräldrar som vill hitta en lekplats som passar barnets ålder och dagens behov. Med taggar, betyg och erfarenheter från andra besökare ska det bli lättare att hitta till exempel en inhägnad lekplats med skugga eller en plats som passar en tvååring.
+Lekplatskartan är Alexander Karlssons portföljprojekt: en svensk karta för föräldrar som vill hitta en lekplats som passar barnets ålder och dagens behov. Taggar, betyg, foton och erfarenheter från andra besökare gör det lättare att hitta till exempel en inhägnad lekplats med skugga eller en plats som passar en tvååring.
 
-**Status · PR 3 av 8 klar.** Utforska lekplatser i Trollhättan och Vänersborg, skapa konto och spara favoriter.
+**Status · PR 5 av 8 klar.** Piloturvalet är Trollhättan och Vänersborg. Konto och favoriter, taggar, betyg, recensioner, SEO-sidor och foton finns i `main`. Nästa milstolpe är [PR 6](#milstolpar).
+
+## Funktioner
+
+- Karta med klustring, filter, nära mig och platskort för lekplats, innelek och plaskdamm.
+- Import från OpenStreetMap och kommunala CSV-filer, med proveniens per källa och ODbL-export.
+- Konto med e-post eller Google, roller (`user`, `moderator`, `admin`) och favoriter.
+- Taggar, betyg och recensioner. OSM-uppgifter och användarröster visas på varsin rad.
+- Foton med karantän, omskalning, ansiktskontroll och granskning.
+- Svenska sidor per lekplats och kommun, med egen titel, beskrivning och webbplatskarta.
+- Ljust och mörkt gränssnitt. Bottenark på smal skärm och flytande sidopanel från 900 px.
+
+Sökfältet i toppraden är synligt och avstängt. Ortsök är inte byggt.
 
 ## Skärmdumpar
 
 | Skrivbord | Mobil |
 |---|---|
-| ![Karta på skrivbord](docs/screenshots/karta-desktop.png) | <img src="docs/screenshots/karta-mobil.png" width="260" alt="Karta på mobil"> |
+| ![Platskort för Ravinen på skrivbord](docs/screenshots/pr5/place-desktop-light.png) | <img src="docs/screenshots/pr5/galleri-mobil-ljust.png" width="260" alt="Platskort på mobil"> |
 
 ## Teknik
 
@@ -17,22 +29,24 @@ Lekplatskartan är en svensk karta för föräldrar som vill hitta en lekplats s
 | API | .NET 10 och ASP.NET Core minimal API | Ett litet API som också serverar webbappen i Compose. |
 | Geodata | PostgreSQL 17, PostGIS, EF Core, Npgsql och NetTopologySuite | Geografiska typer och index gör det möjligt att söka på avstånd i meter. |
 | Webb | React 19, TypeScript och Vite | Typkontroll och snabb återkoppling under utveckling. |
-| Webbens grund | React Router, TanStack Query och i18next | Routing, serverstatus och svensk text har egna ingångar inför fler vyer. |
+| Webbens grund | React Router, TanStack Query, react-map-gl, i18next och Lucide | Routing, serverdata, kartan, svensk text och ikoner. |
+| Gränssnitt | Egen CSS med custom properties och Inter Variable | Glaspaneler, mörkt läge och samma komponenter på mobil och skrivbord. |
 | Karta | MapLibre GL JS, OpenFreeMap och Protomaps PMTiles | Vektorkarta med valbar källa och en nyckelfri start för utvecklare. |
-| Test och CI | xUnit, Testcontainers, Vitest, Testing Library och GitHub Actions | Snabba lokala tester och verifiering av den riktiga PostGIS-miljön i CI. |
+| Foton | SkiaSharp, blurhash, ONNX Runtime med YuNet, filsystem eller S3 | API:t bearbetar bilderna. Compose använder SeaweedFS som S3. |
+| Test och CI | xUnit, Testcontainers, Vitest, Testing Library, Playwright och GitHub Actions | Enhetstester lokalt, PostGIS i CI och webbläsartester för konto och foton. |
 
 ## Arkitektur
 
 ```mermaid
 flowchart LR
-    SPA["React-app med MapLibre"] -->|"HTTP /api och /health"| API["ASP.NET Core"]
+    SPA["React-app med MapLibre"] -->|"HTTP /api, /media och /health"| API["ASP.NET Core"]
     API --> DB[("PostgreSQL + PostGIS")]
+    API --> Store["Foton på filsystem eller S3"]
     SPA -->|"Baskarta"| Tiles["OpenFreeMap eller Protomaps PMTiles"]
     Import["Import från OSM och kommuner"] --> DB
-    API -.-> Features["Konton, betyg, taggar och foton (kommer)"]
 ```
 
-I Compose serverar API-containern webbappen från `wwwroot`. Under utveckling skickar Vite vidare `/api`, `/media`, `/health` och Googles callback `/signin-google` till API:t på port 5080.
+Konton, favoriter, taggar, recensioner, foton och SEO ligger i API:t. I Compose serverar API-containern webbappen från `wwwroot`. Under utveckling skickar Vite vidare `/api`, `/media`, `/health` och Googles callback `/signin-google` till API:t på port 5080.
 
 ## Datakällor och licenser
 
@@ -159,15 +173,27 @@ curl 'http://localhost:5080/api/municipalities'
 
 Kartvyn returnerar en GeoJSON FeatureCollection med högst 2 000 punkter i ordningen longitud, latitud. `truncated` anger att fler platser matchar. `zoom` accepteras och MapLibre klustrar punkterna i klienten. Källfiltren kräver `yes` i OSM för varje vald nyckel. Nära mig stöder samma filter och returnerar högst 50 platser sorterade på avstånd i meter inom en radie på högst 25 km. Platsdetaljer innehåller källgrupper, proveniens och en länk för vägbeskrivning. Kommunlistan visar antal aktiva platser per importerad kommun.
 
+## Gränssnitt
+
+Webbappen stylas med vanlig CSS och custom properties, utan CSS-ramverk. `web/src/styles.css` importerar `tokens.css`, `layout.css`, `glass.css`, `components.css`, `sheet.css`, `map.css`, `tags.css`, `reviews.css`, `place-page.css`, `photos.css` och `accounts/accounts.css`.
+
+`tokens.css` samlar färg, typografi, radier och glas. Ytan är varmgrå (`--color-bg`) med grön accent (`--color-accent`). Typsnittet är Inter Variable från `@fontsource-variable/inter`, satt som `--font-body`. Mörkt läge följer `prefers-color-scheme` och byter både tokens och baskarta.
+
+Under 900 px ligger lekplatslistan i ett bottenark med lägena peek, halv och full. Från 900 px är panelen en flytande kolumn, 380 px bred, till vänster. Samma brytpunkt styr `useMediaQuery('(width < 900px)')` i `web/src/App.tsx`.
+
+Knappar, filter och arkhandtaget har minst 44 px träffyta. `:focus-visible` ritar en ring i `--color-focus`. `prefers-reduced-motion` kortar animationer. `prefers-reduced-transparency` och `prefers-contrast: more` byter glas mot en solid yta, och `forced-colors` behåller en synlig ram. En axe-genomgång av hela appen hör till PR 7.
+
+Kartans `AttributionControl` och platskortet visar **© OpenStreetMap contributors**.
+
 ## Kartstil
 
-OpenFreeMap Liberty är standard eftersom den kan användas direkt i utveckling utan API-nyckel eller egen tile-server. För produktion planeras ett svenskt PMTiles-arkiv på Cloudflare R2 med CDN, vilket ger kontroll över kartutsnittet och distributionen. PMTiles-läget använder Protomaps ljusa stil och dess värdbaserade ikoner och typsnitt. [Projektplanen, avsnitt 2.4](docs/plan.md#24-kartrendering-och-tiles) · [Protomaps dokumentation](https://docs.protomaps.com/basemaps/maplibre)
+OpenFreeMap är standard och kräver ingen API-nyckel. Ljust läge använder `https://tiles.openfreemap.org/styles/positron` och mörkt läge `https://tiles.openfreemap.org/styles/dark`. Temat följer `prefers-color-scheme`. En ifylld `VITE_MAP_STYLE_URL` används i båda temana. `VITE_PMTILES_URL` har företräde och ritar Protomaps lager för samma tema, med svenska etiketter och Protomaps värdbaserade ikoner och typsnitt. För produktion planeras ett svenskt PMTiles-arkiv på Cloudflare R2 med CDN. [Projektplanen, avsnitt 2.4](docs/plan.md#24-kartrendering-och-tiles) · [Protomaps dokumentation](https://docs.protomaps.com/basemaps/maplibre)
 
-Kopiera `web/.env.example` till `web/.env.local` för lokal konfiguration.
+Kopiera `web/.env.example` till `web/.env.local` för lokal konfiguration. Det är den enda `.env.example` i repot.
 
 | Variabel | Effekt |
 | --- | --- |
-| `VITE_MAP_STYLE_URL` | URL till ett MapLibre-stildokument. Standard är `https://tiles.openfreemap.org/styles/liberty`. |
+| `VITE_MAP_STYLE_URL` | URL till ett MapLibre-stildokument. Tomt värde ger OpenFreeMap Positron i ljust läge och OpenFreeMap Dark i mörkt läge. |
 | `VITE_PMTILES_URL` | HTTPS-adress till ett PMTiles-arkiv med Protomaps lager. Har företräde framför stil-URL:en. Värden behöver stöd för HTTP Range och CORS. |
 
 Värdena läses när Vite startas eller när webbappen byggs. För Compose sätter du variablerna i terminalen eller i en `.env` vid reporoten och bygger om med `docker compose up --build`.
@@ -326,19 +352,27 @@ Ange den publika adressen i `Site:BaseUrl` eller miljövariabeln `Site__BaseUrl`
 ```text
 Lekplatskartan.slnx
 src/
-  Lekplatskartan.Domain/     Platsmodell
-  Lekplatskartan.Api/        API, PostGIS-mappning och migrationer
-  Lekplatskartan.Importer/   OSM- och CSV-import, statistik och ODbL-export
+  Lekplatskartan.Domain/       Platsmodell
+  Lekplatskartan.Api/          API, konton, community, foton, SEO och migrationer
+  Lekplatskartan.Importer/     OSM- och CSV-import, demodata, statistik och ODbL-export
 tests/
-  Lekplatskartan.Api.Tests/  API-, modell- och PostGIS-tester
-web/                         React-app, kartkomponent och webbtester
-docs/                        Projektplan och beslut
-.github/                     CI, CodeQL, Dependabot och PR-mall
+  Lekplatskartan.Api.Tests/    API-, modell- och PostGIS-tester
+  Lekplatskartan.E2E.Host/     Testvärd som simulerar Google i webbläsartester
+  fixtures/                    OSM-, CSV- och bildfixturer
+web/                           React-app
+  src/styles/                  Tokens, layout, glas och komponenter
+  src/map, accounts, community, photos
+  e2e/                         Playwright
+models/                        YuNet-modellen för ansiktsdetektering
+docs/                          Projektplan, beslut och skärmdumpar
+.github/                       CI, CodeQL, Dependabot och PR-mall
 Dockerfile
 docker-compose.yml
 ```
 
 ## Milstolpar
+
+Fotogranskning ingår i PR 5. PR 6 är nästa och omfattar nya platser, rättelser, rapporter och en bredare moderatorvy.
 
 - [x] PR 1 · Skelett, CI och karta
 - [x] PR 2 · Dataimport och geo-API
