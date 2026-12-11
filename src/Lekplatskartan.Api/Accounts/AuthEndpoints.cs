@@ -36,7 +36,7 @@ internal static class AuthEndpoints
     }
 
     private static async Task<IResult> Register(Registration input, HttpContext ctx, AppDbContext db,
-        UserManager<AppUser> users, IEmailSender<AppUser> emailSender, TimeProvider clock, CancellationToken ct)
+        UserManager<AppUser> users, IEmailSender<AppUser> emailSender, TimeProvider clock, ILogger<AppUser> logger, CancellationToken ct)
     {
         var errors = RegistrationErrors(input.DisplayName, input.AcceptTerms, input.ConfirmAdult);
         var email = input.Email?.Trim();
@@ -67,14 +67,22 @@ internal static class AuthEndpoints
             {
                 return IdentityError(result);
             }
-            await transaction.CommitAsync(ct);
+            try
+            {
+                await SendConfirmation(ctx, user, users, emailSender);
+            }
+            catch (Exception error) when (!ct.IsCancellationRequested)
+            {
+                logger.LogError(error, "Registration confirmation email could not be sent.");
+                return Results.Problem(statusCode: 503, title: "Kunde inte skicka bekräftelsemejl, försök igen");
+            }
+            await transaction.CommitAsync(CancellationToken.None);
         }
         catch (DbUpdateException e) when (IsDuplicate(e))
         {
             return Results.Problem(statusCode: 400, title: "Unable to register this account");
         }
 
-        await SendConfirmation(ctx, user, users, emailSender);
         return Results.Json(new { email = user.Email }, statusCode: StatusCodes.Status201Created);
     }
 

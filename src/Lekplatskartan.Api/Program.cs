@@ -3,6 +3,7 @@ using Lekplatskartan.Api.Data;
 using Lekplatskartan.Api.Community;
 using Lekplatskartan.Api.Endpoints;
 using Lekplatskartan.Api.Seo;
+using Lekplatskartan.Api.Photos;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,6 +17,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("postgres", tags: ["ready"]);
 builder.Services.AddOpenApi();
 builder.AddAccounts();
+builder.Services.AddPhotos(builder.Configuration);
 
 if (builder.Environment.IsDevelopment() && migrateOnStartup is null)
 {
@@ -58,6 +60,7 @@ app.MapGet("/api/info", () => TypedResults.Ok(new
 
 app.MapPlaceEndpoints();
 app.MapCommunityEndpoints();
+app.MapPhotoEndpoints();
 app.MapAuthEndpoints();
 app.MapExternalAuthEndpoints();
 app.MapAccountEndpoints();

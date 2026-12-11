@@ -3,6 +3,7 @@ using Lekplatskartan.Api.Data;
 using Lekplatskartan.Api.Community;
 using Lekplatskartan.Api.Endpoints;
 using Lekplatskartan.Domain;
+using Lekplatskartan.Api.Photos;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -64,6 +65,23 @@ internal static class AccountEndpoints
             reviews = await db.Reviews.AsNoTracking().Where(r => r.UserId == user.Id).OrderBy(r => r.CreatedAt)
                 .Select(r => new { r.Id, r.PlaceId, r.Rating, r.Text, r.VisitedOn, r.ChildAgeGroup, r.Status, r.CreatedAt, r.EditedAt })
                 .ToListAsync(ct),
+            photos = await db.Photos.AsNoTracking().Where(p => p.UserId == user.Id).OrderBy(p => p.CreatedAt)
+                .Select(p => new
+                {
+                    p.Id,
+                    p.PlaceId,
+                    p.ReviewId,
+                    p.Status,
+                    p.Width,
+                    p.Height,
+                    p.ContentType,
+                    p.Size,
+                    p.FaceDetected,
+                    p.CreatedAt,
+                    p.ProcessedAt,
+                    p.ModeratedAt,
+                    p.RejectionReason
+                }).ToListAsync(ct),
             exportedAt = clock.GetUtcNow()
         };
         return Results.File(JsonSerializer.SerializeToUtf8Bytes(data, JsonSerializerOptions.Web),
@@ -71,7 +89,7 @@ internal static class AccountEndpoints
     }
 
     private static async Task<IResult> DeleteAccount([FromBody] DeleteInput input, HttpContext ctx,
-        UserManager<AppUser> users, SignInManager<AppUser> signIn, AppDbContext db, Aggregation aggregation,
+        UserManager<AppUser> users, SignInManager<AppUser> signIn, AppDbContext db, Aggregation aggregation, PhotoCleanup photoCleanup,
         TimeProvider clock, CancellationToken ct)
     {
         if (await users.GetUserAsync(ctx.User) is not { } user)
@@ -93,6 +111,7 @@ internal static class AccountEndpoints
         var placeIds = await db.TagVotes.Where(v => v.UserId == user.Id).Select(v => v.PlaceId)
             .Union(db.Reviews.Where(r => r.UserId == user.Id).Select(r => r.PlaceId)).ToArrayAsync(ct);
         var locked = await aggregation.LockPlaces(placeIds, ct);
+        await photoCleanup.DeleteAccountPhotos(user.Id, ct);
         var result = await users.DeleteAsync(user);
         if (!result.Succeeded)
         {
@@ -104,6 +123,7 @@ internal static class AccountEndpoints
         }
         await tx.CommitAsync(ct);
         await signIn.SignOutAsync();
+        await photoCleanup.Drain(null, ct);
         return Results.NoContent();
     }
 

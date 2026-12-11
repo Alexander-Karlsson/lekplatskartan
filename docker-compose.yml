@@ -16,6 +16,51 @@ services:
       timeout: 3s
       retries: 12
 
+  storage:
+    image: chrislusf/seaweedfs:4.57
+    command:
+      - mini
+      - -dir=/data
+      - -ip=storage
+      - -ip.bind=0.0.0.0
+      - -s3.allowedOrigins=http://localhost:8080,http://127.0.0.1:8080
+      - -master.telemetry=false
+      - -webdav=false
+      - -admin.allowInsecureBind=false
+      - -vector=false
+      - -mq.broker=false
+    environment:
+      AWS_ACCESS_KEY_ID: lekplats-local
+      AWS_SECRET_ACCESS_KEY: lekplats-local-secret
+    ports:
+      - "127.0.0.1:8333:8333"
+    volumes:
+      - s3-data:/data
+
+  storage-init:
+    image: amazon/aws-cli:2.43.7
+    depends_on:
+      - storage
+    entrypoint: ["/bin/sh", "-ec"]
+    environment:
+      AWS_ACCESS_KEY_ID: lekplats-local
+      AWS_SECRET_ACCESS_KEY: lekplats-local-secret
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_EC2_METADATA_DISABLED: "true"
+    command:
+      - |
+        for attempt in $$(seq 1 30); do
+          if aws --endpoint-url http://storage:8333 --cli-connect-timeout 2 --cli-read-timeout 2 s3api list-buckets > /dev/null 2>&1; then
+            for bucket in photo-quarantine photo-public; do
+              aws --endpoint-url http://storage:8333 s3api head-bucket --bucket "$$bucket" ||
+                aws --endpoint-url http://storage:8333 s3api create-bucket --bucket "$$bucket"
+            done
+            exit 0
+          fi
+          sleep 2
+        done
+        exit 1
+
   app:
     build:
       context: .
@@ -27,11 +72,28 @@ services:
       Database__MigrateOnStartup: "true"
       ASPNETCORE_ENVIRONMENT: Development
       Auth__AllowHttp: "true"
+      Email__PickupDirectory: /app/App_Data/mail
+      Storage__FileSystem__Root: /app/App_Data/uploads
+      Storage__Provider: S3
+      Storage__QuarantineBucket: photo-quarantine
+      Storage__PublicBucket: photo-public
+      Storage__S3__ServiceUrl: http://storage:8333
+      Storage__S3__UploadUrl: http://localhost:8333
+      Storage__S3__Region: us-east-1
+      Storage__S3__AccessKey: lekplats-local
+      Storage__S3__SecretKey: lekplats-local-secret
+      Media__BaseUrl: /media
+    volumes:
+      - app-data:/app/App_Data
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
       db:
         condition: service_healthy
+      storage-init:
+        condition: service_completed_successfully
 
 volumes:
   postgres-data:
+  app-data:
+  s3-data:

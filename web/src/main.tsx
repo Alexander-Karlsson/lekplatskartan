@@ -7,6 +7,7 @@ import { FavoritesPage } from './accounts/Favorites';
 import { ProfilePage } from './accounts/ProfilePage';
 import { PrivacyPage, TermsPage } from './accounts/PolicyPages';
 import { MunicipalityPage } from './community/MunicipalityPage';
+import { ModeratorPhotos } from './photos/ModeratorPhotos';
 import { App } from './App';
 import './i18n';
 import '@fontsource-variable/inter';
@@ -29,6 +30,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/bekrafta-epost" element={<ConfirmPage />} />
           <Route path="/glomt-losenord" element={<ForgotPage />} />
           <Route path="/aterstall-losenord" element={<ResetPage />} />
+          <Route path="/moderering/foton" element={<ModeratorPhotos />} />
           <Route path="/profil" element={<ProfilePage />} />
           <Route path="/favoriter" element={<FavoritesPage />} />
           <Route path="/integritet" element={<PrivacyPage />} />

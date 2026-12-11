@@ -1,8 +1,8 @@
-import { Heart, LogOut, UserRound } from 'lucide-react';
+import { Camera, Heart, LogOut, UserRound } from 'lucide-react';
 import { useMutation } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { useAuth } from './auth';
+import { canModeratePhotos, useAuth } from './auth';
 import { mutate, withReturnUrl } from './api';
 
 
@@ -11,7 +11,7 @@ export function AccountNavigation() {
   const { user, isPending, setUser } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const loginUrl = ['/', '/profil', '/favoriter'].includes(location.pathname) || location.pathname.startsWith('/lekplats/')
+  const loginUrl = ['/', '/profil', '/favoriter', '/moderering/foton'].includes(location.pathname) || location.pathname.startsWith('/lekplats/')
     ? withReturnUrl('/logga-in', location.pathname + location.search) : '/logga-in';
   const logout = useMutation({
     mutationFn: () => mutate('/api/auth/logout', 'POST'),
@@ -35,6 +35,7 @@ export function AccountNavigation() {
       <div className="account-menu-links glass glass-strong">
         <Link to="/profil"><UserRound size={17} aria-hidden="true" />{t('account.profile')}</Link>
         <Link to="/favoriter"><Heart size={17} aria-hidden="true" />{t('account.favorites')}</Link>
+        {canModeratePhotos(user) && <Link to="/moderering/foton"><Camera size={17} aria-hidden="true" />Fotogranskning</Link>}
         <button type="button" disabled={logout.isPending} onClick={() => logout.mutate()}><LogOut size={17} aria-hidden="true" />{t('account.logout')}</button>
         {logout.isError && <p role="alert">{t('account.error')}</p>}
       </div>
