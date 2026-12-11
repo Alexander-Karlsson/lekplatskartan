@@ -17,7 +17,8 @@ vi.mock('react-map-gl/maplibre', () => ({
 }));
 
 it('renders a Swedish app bar, empty places panel and visible map attribution', async () => {
-  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ type: 'FeatureCollection', features: [], truncated: false })));
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/api/me' ? new Response(null, { status: 401 })
+    : Response.json({ type: 'FeatureCollection', features: [], truncated: false })));
   renderWithQuery(<App />);
 
   const header = screen.getByRole('banner');
@@ -37,7 +38,8 @@ it('renders a Swedish app bar, empty places panel and visible map attribution', 
 });
 
 it('sorts visible places by distance to the map centre and applies filter chips', async () => {
-  const fetcher = vi.fn(async (url: string) => url === "/health" ? new Response() : Response.json({
+  const fetcher = vi.fn(async (url: string) => url === "/api/me" ? new Response(null, { status: 401 })
+    : url === "/health" ? new Response() : Response.json({
     type: 'FeatureCollection', truncated: false, features: [
       feature('far', 'Längre bort', 12.45, 58.35),
       feature('near', 'Nära centrum', 12.3, 58.33),
@@ -63,7 +65,8 @@ it('requests geolocation on press and displays nearby results and distances', as
     coords: { longitude: 12.22, latitude: 58.31 } as GeolocationCoordinates, timestamp: 0, toJSON: () => ({}),
   }));
   vi.stubGlobal('navigator', { geolocation: { getCurrentPosition: locate } });
-  const fetcher = vi.fn(async (url: string) => url.startsWith('/api/places/nearby')
+  const fetcher = vi.fn(async (url: string) => url === '/api/me' ? new Response(null, { status: 401 })
+    : url.startsWith('/api/places/nearby')
     ? Response.json([{ ...feature('near', 'Lek i närheten', 12.22, 58.31).properties, lon: 12.22, lat: 58.31, distanceMeters: 12.5 }])
     : Response.json({ type: 'FeatureCollection', features: [], truncated: false }));
   vi.stubGlobal('fetch', fetcher);
@@ -78,8 +81,8 @@ it('displays a location denial and leaves the map list available', async () => {
   const locate = vi.fn((_success: PositionCallback, failure: PositionErrorCallback) =>
     failure({ code: 1 } as GeolocationPositionError));
   vi.stubGlobal('navigator', { geolocation: { getCurrentPosition: locate } });
-  const fetcher = vi.fn(async (url: string) => Response.json(url.startsWith('/api/places')
-    ? { type: 'FeatureCollection', features: [], truncated: false } : {}));
+  const fetcher = vi.fn(async (url: string) => url === '/api/me' ? new Response(null, { status: 401 })
+    : Response.json(url.startsWith('/api/places') ? { type: 'FeatureCollection', features: [], truncated: false } : {}));
   vi.stubGlobal('fetch', fetcher);
   renderWithQuery(<App />);
   fireEvent.click(screen.getByRole('button', { name: 'Nära mig' }));

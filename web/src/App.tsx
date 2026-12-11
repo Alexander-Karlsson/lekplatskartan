@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router';
+import { AccountNavigation } from './accounts/AccountNavigation';
+import { FavoriteAction } from './accounts/Favorites';
 import { useTranslation } from 'react-i18next';
 import { PlaceCard } from './components/PlaceCard';
 import { PlaceFilters, PlacesPanel } from './components/PlacesPanel';
@@ -12,7 +15,9 @@ export function App() {
   const { t } = useTranslation();
   const [viewport, setViewport] = useState<{ bounds: Bounds; centre: Position }>({ bounds: pilotBounds, centre: [12.3, 58.33] });
   const [filters, setFilters] = useState<Filters>({ kinds: [], facts: [] });
-  const [selectedId, setSelectedId] = useState<string>();
+  const [params, setParams] = useSearchParams();
+  const selectedId = params.get('place') || undefined;
+  const [focusId, setFocusId] = useState(selectedId);
   const [position, setPosition] = useState<Position | null>(null);
   const [target, setTarget] = useState<{ position: Position; zoom: number } | null>(null);
   const [locationStatus, setLocationStatus] = useState<'pending' | 'denied' | 'unavailable'>();
@@ -27,9 +32,16 @@ export function App() {
   const places = usePlaces(viewport.bounds, filters);
   const nearby = useNearby(position, filters);
   const detail = usePlace(selectedId);
+  const mapTarget = useMemo(() => detail.data && selectedId === focusId
+    ? { position: [detail.data.lon, detail.data.lat] as Position, zoom: 16 } : target, [detail.data, focusId, selectedId, target]);
   const mapPlaces = places.data ?? emptyPlaces;
   const list = position ? nearby.data?.map(asFeature) : mapPlaces.features;
   const distances = position ? new Map(nearby.data?.map(place => [place.id, place.distanceMeters])) : undefined;
+
+  function setSelectedId(id?: string) {
+    setFocusId(undefined);
+    setParams(id ? { place: id } : {}, { replace: true });
+  }
 
   function selectFromList(place: PlaceFeature) {
     setSelectedId(place.properties.id);
@@ -63,9 +75,10 @@ export function App() {
           <span className="search-icon" aria-hidden="true" />
           <input className="search" type="search" aria-label={t('search')} placeholder={t('search')} disabled />
         </div>
+        <AccountNavigation />
       </header>
       <main className="workspace">
-        <MapView initialBounds={pilotBounds} features={mapPlaces} selectedId={selectedId} target={target}
+        <MapView initialBounds={pilotBounds} features={mapPlaces} selectedId={selectedId} target={mapTarget}
           onViewport={updateViewport} onSelect={setSelectedId} />
         <PlacesPanel places={list} centre={viewport.centre} distances={distances} truncated={!position && mapPlaces.truncated}
           status={position ? nearby.status : places.status} selectedId={selectedId} onSelect={selectFromList}>
@@ -79,7 +92,7 @@ export function App() {
             <button type="button" className="button button-quiet close-card" onClick={() => setSelectedId(undefined)}>{t('closeDetails')}</button>
             {detail.isPending && <p className="panel-note" role="status">{t('detailLoading')}</p>}
             {detail.isError && <p className="panel-note" role="alert">{t('detailError')}</p>}
-            {detail.data && <PlaceCard place={detail.data} />}
+            {detail.data && <PlaceCard place={detail.data} favoriteAction={<FavoriteAction place={detail.data} />} />}
           </div>}
         </PlacesPanel>
       </main>

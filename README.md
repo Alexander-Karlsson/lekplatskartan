@@ -2,7 +2,7 @@
 
 Lekplatskartan är en svensk karta för föräldrar som vill hitta en lekplats som passar barnets ålder och dagens behov. Med taggar, betyg och erfarenheter från andra besökare ska det bli lättare att hitta till exempel en inhägnad lekplats med skugga eller en plats som passar en tvååring.
 
-**Status · PR 2 av 8 klar.** Importera lekplatser till PostGIS och utforska dem på kartan. Startvyn visar Trollhättan och Vänersborg.
+**Status · PR 3 av 8 klar.** Utforska lekplatser i Trollhättan och Vänersborg, skapa konto och spara favoriter.
 
 ## Skärmdumpar
 
@@ -32,7 +32,7 @@ flowchart LR
     API -.-> Features["Konton, betyg, taggar och foton (kommer)"]
 ```
 
-I Compose serverar API-containern webbappen från `wwwroot`. Under utveckling skickar Vite vidare `/api` och `/health` till API:t på port 5080.
+I Compose serverar API-containern webbappen från `wwwroot`. Under utveckling skickar Vite vidare `/api`, `/health` och Googles callback `/signin-google` till API:t på port 5080.
 
 ## Datakällor och licenser
 
@@ -168,6 +168,85 @@ Kopiera `web/.env.example` till `web/.env.local` för lokal konfiguration.
 
 Värdena läses när Vite startas eller när webbappen byggs. För Compose sätter du variablerna i terminalen eller i en `.env` vid reporoten och bygger om med `docker compose up --build`.
 
+## Konton och inloggning
+
+Skapa konto med e-post och lösenord, bekräfta adressen och logga in. Inloggningssidan har även återställning av lösenord och Google-inloggning när Google är konfigurerat. Båda registreringsflödena kräver godkända villkor och en bekräftelse på att användaren fyllt 18 år. Från en inloggad profil går det att koppla ett Google-konto med samma bekräftade e-postadress. Den som bara använder Google behöver inte något lösenord för Lekplatskartan.
+
+- `user` tilldelas nya konton och kan använda profil och favoriter.
+- `moderator` och `admin` kommer åt `GET /api/moderation/ping`. `admin` kan dessutom lista konton via `GET /api/admin/users?page=1&pageSize=25` och ändra roller med `PUT /api/admin/users/{id}/roles`.
+- Lägg till administratörers e-postadresser i konfigurationsarrayen `Auth:AdminEmails`. Vid lyckad inloggning får matchande, e-postbekräftade konton rollen `admin`. Vid registrering med Google sker tilldelningen direkt efter att kontot skapats. För att återkalla rollen, ta först bort adressen ur konfigurationen och ändra sedan kontots roller via admin-API:t.
+
+```sh
+dotnet user-secrets set "Auth:AdminEmails:0" "admin@example.test" --project src/Lekplatskartan.Api
+```
+
+Miljövariabeln för första adressen är `Auth__AdminEmails__0`. Google och SMTP konfigureras med .NET User Secrets lokalt och via driftmiljöns hemligheter i produktion.
+
+### E-post och HTTPS
+
+Utvecklingsmejl sparas som JSON i `src/Lekplatskartan.Api/App_Data/mail` när API:t startas med projektet som arbetskatalog. Länken loggas också lokalt. Sätt `Email:PickupDirectory` eller `Email__PickupDirectory` för en annan katalog. Rensa lokala testmejl efter användning. E-postbekräftelse är aktiverad som standard. `Auth:RequireConfirmedEmail=false` kan bara användas i Development eller E2E, och admin-bootstrap kräver fortfarande en bekräftad adress.
+
+I produktion används SMTP med STARTTLS. Konfigurera `Email:Smtp:Host`, `Port` (standard 587), `From`, `User` och `Password`. Sätt `Auth:PublicOrigin` till den publika HTTPS-origin som ska användas i bekräftelse- och återställningslänkar. Dela och beständiggör ASP.NET Cores Data Protection-nycklar vid flera repliker eller omstarter för att behålla cookies och utestående länkar.
+
+### Säkerhet och personuppgifter
+
+- Sessionscookien `__Host-lekplatskartan` är `HttpOnly`, `Secure` och `SameSite=Lax`, med glidande 14 dagars giltighet. Den lokala HTTP-profilen och Compose sätter uttryckligen `Auth:AllowHttp=true` och använder `lekplatskartan` med `SecurePolicy=SameAsRequest`.
+- Webbappen hämtar en token från `GET /api/auth/csrf` och skickar den som `X-XSRF-TOKEN` för varje muterande API-anrop. API:t svarar med 401 vid utebliven inloggning, 403 vid otillräcklig behörighet och 400 vid ogiltig token för ett anrop som har passerat behörighetskontrollen.
+- Identity lagrar lösenord som PBKDF2-hashar. Fem misslyckade lösenordsförsök låser kontot i 15 minuter. Anrop begränsas per klient-IP till 10 känsliga kontoanrop och 600 API-anrop per minut. Den strikta IP-gränsen gäller även om samma klient byter e-postadress. Justera med `RateLimits:AuthPerMinute` och `RateLimits:ApiPerMinute`. Svar vid uppnådd gräns är 429 med `Retry-After`.
+- Content Security Policy tillåter skript från samma origin, blockerar inramning och tillåter MapLibres worker från samma origin eller `blob:`. Kartbiblioteket använder inline-stilar för kartans layout och kontroller, så `style-src` inkluderar `'unsafe-inline'`. CSP tillåter OpenFreeMap och Protomaps kartresurser. Lägg till exakta HTTPS-origins i `Map:CspOrigins` vid annan tile-, stil- eller PMTiles-värd.
+- Profilsidan exporterar kontouppgifter, roller, kopplade inloggningar, favoriter och tidsstämplar i JSON. Radering tar bort kontot och dess kopplingar i databasen och avslutar sessionen. `/integritet` och `/villkor` är svenska utkast. Kontaktuppgifter, personuppgiftsbiträden och lagringstider ska fastställas före lansering. [IMY om rättigheter](https://www.imy.se/privatperson/dataskydd/dina-rattigheter/)
+
+### Skapa Google OAuth-klient
+
+1. Öppna Google Cloud Console och skapa eller välj projektet för Lekplatskartan.
+2. Öppna **APIs & Services → OAuth consent screen** eller **Google Auth Platform**. Under **Branding**, ange appnamnet **Lekplatskartan** samt supportadress och kontaktadress. Välj **External** under **Audience** och lägg till de Google-konton som ska testa medan appen har status **Testing**. Använd bara `openid`, e-post och profil under **Data Access**. [Googles konfigurationsguide](https://developers.google.com/identity/oauth2/web/guides/get-google-api-clientid)
+3. Under **Clients** väljer du **Create client → Web application**. Lägg till `http://localhost:5173`, `http://localhost:5080` och senare `https://<production-domain>` under **Authorized JavaScript origins**.
+4. Lägg till exakt följande under **Authorized redirect URIs**. Port 5173 går via Vites proxy till API:t. [Googles guide för webbserverflödet](https://developers.google.com/identity/protocols/oauth2/web-server)
+
+   - `http://localhost:5080/signin-google`
+   - `http://localhost:5173/signin-google`
+   - `https://<production-domain>/signin-google` när produktionsdomänen finns
+
+5. Kopiera klient-ID och klienthemlighet till API-projektets User Secrets och starta om API:t. Båda krävs för att knappen **Fortsätt med Google** ska aktiveras.
+
+   ```sh
+   dotnet user-secrets set "Authentication:Google:ClientId" "..." --project src/Lekplatskartan.Api
+   dotnet user-secrets set "Authentication:Google:ClientSecret" "..." --project src/Lekplatskartan.Api
+   ```
+
+6. I produktion lägger du in båda som Fly-hemligheter. Ställ in `Proxy__UseFlyHeaders=true` för Flys rubriker och lägg in den betrodda proxyns IP-adress eller nät i `Proxy__KnownProxies__0` eller `Proxy__KnownNetworks__0`. Ange produktionsdomänen i `AllowedHosts` och se till att proxyn behåller den publika `Host`-rubriken. API:t behöver se det ursprungliga HTTPS-schemat för att skicka rätt OAuth-callback till Google. Kontrollera `redirect_uri` i webbläsaren efter driftsättning. [Microsofts guide för betrodda proxyservrar](https://learn.microsoft.com/aspnet/core/host-and-deploy/proxy-load-balancer?view=aspnetcore-10.0)
+
+   ```sh
+   fly secrets set Authentication__Google__ClientId="..." Authentication__Google__ClientSecret="..."
+   ```
+
+### Webbläsartester för kontoflöden
+
+Kör från reporoten. Kommandona nedan använder en separat lokal testdatabas. Importen från OSM-fixturen kör migrationerna först.
+
+```sh
+createdb -h localhost -U lekplatskartan lekplatskartan_e2e
+export ConnectionStrings__Default='Host=localhost;Port=5432;Database=lekplatskartan_e2e;Username=lekplatskartan;Password=lekplatskartan-dev'
+export ASPNETCORE_ENVIRONMENT=E2E Auth__AllowHttp=true Auth__RequireConfirmedEmail=true RateLimits__AuthPerMinute=100
+export Email__PickupDirectory="$(mktemp -d)"
+dotnet build -c Release
+dotnet run -c Release --no-build --project src/Lekplatskartan.Importer -- osm --file tests/fixtures/pilot-sample.osm
+npm --prefix web ci
+npm --prefix web run build
+npm --prefix web exec -- playwright install chromium
+
+dotnet src/Lekplatskartan.Api/bin/Release/net10.0/Lekplatskartan.Api.dll --urls http://localhost:5080 --webroot "$PWD/web/dist" &
+api_pid=$!
+dotnet tests/Lekplatskartan.E2E.Host/bin/Release/net10.0/Lekplatskartan.E2E.Host.dll "$PWD/web/dist" &
+google_api_pid=$!
+curl --retry 30 --retry-connrefused --retry-delay 1 --fail http://localhost:5080/health/ready
+curl --retry 30 --retry-connrefused --retry-delay 1 --fail http://localhost:5081/health/ready
+npm --prefix web run test:e2e
+kill "$api_pid" "$google_api_pid"
+```
+
+E-postflödet använder bekräftelselänken från testkatalogen. Testvärden på port 5081 kör samma API och simulerar Googles HTTP-svar i testmiljön. Playwright går igenom Googles inloggningsknapp, callback, registrering och förnyad inloggning. Ett test med ett riktigt Google-konto kräver en OAuth-klient från stegen ovan.
+
 ## Projektstruktur
 
 ```text
@@ -189,7 +268,7 @@ docker-compose.yml
 
 - [x] PR 1 · Skelett, CI och karta
 - [x] PR 2 · Dataimport och geo-API
-- [ ] PR 3 · Konton, roller och favoriter
+- [x] PR 3 · Konton, roller och favoriter
 - [ ] PR 4 · Taggar, betyg, recensioner och SEO-sidor
 - [ ] PR 5 · Foton
 - [ ] PR 6 · Nya platser, rättelser, rapporter och moderering

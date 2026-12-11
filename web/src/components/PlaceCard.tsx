@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { PlaceDetails } from '../places';
 
-export function PlaceCard({ place }: { place: PlaceDetails }) {
+export function PlaceCard({ place, favoriteAction }: { place: PlaceDetails; favoriteAction?: React.ReactNode }) {
   const { t } = useTranslation();
   const labels = t('factLabels', { returnObjects: true });
   const values = t('factValues', { returnObjects: true });
@@ -15,6 +15,7 @@ export function PlaceCard({ place }: { place: PlaceDetails }) {
           <p>{[t(`kinds.${place.kind}`), place.municipalityName || place.municipalityCode].filter(Boolean).join(' · ')}</p>
         </div>
       </div>
+      {favoriteAction}
       {place.facts.map(group => (
         <section className="fact-group" key={`${group.source}/${group.sourceRef}/${group.license}/${group.attribution}`}>
           <h4>{group.source === 'osm' ? t('osmFacts') : t('sourceFacts', { source: group.attribution })}</h4>

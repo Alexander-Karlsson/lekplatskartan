@@ -1,11 +1,14 @@
 using System.Text.Json;
+using Lekplatskartan.Api.Accounts;
 using Lekplatskartan.Domain;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Lekplatskartan.Api.Data;
 
-public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
+public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbContext<AppUser, IdentityRole<Guid>, Guid>(options)
 {
     public DbSet<Place> Places => Set<Place>();
 
@@ -13,8 +16,34 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<Municipality> Municipalities => Set<Municipality>();
     public DbSet<ImportRun> ImportRuns => Set<ImportRun>();
 
+    public DbSet<Favorite> Favorites => Set<Favorite>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        base.OnModelCreating(modelBuilder);
+
+        var user = modelBuilder.Entity<AppUser>();
+        user.ToTable("users");
+        user.Property(u => u.DisplayName).HasMaxLength(80);
+        user.HasIndex(u => u.NormalizedEmail).IsUnique();
+        var role = modelBuilder.Entity<IdentityRole<Guid>>();
+        role.ToTable("roles");
+        role.HasData(
+            new IdentityRole<Guid> { Id = Guid.Parse("10000000-0000-0000-0000-000000000001"), Name = AccountRoles.User, NormalizedName = "USER", ConcurrencyStamp = "e1ae873a-c326-47f4-8de6-ef6a1a2d0770" },
+            new IdentityRole<Guid> { Id = Guid.Parse("10000000-0000-0000-0000-000000000002"), Name = AccountRoles.Moderator, NormalizedName = "MODERATOR", ConcurrencyStamp = "18e1685f-9994-4136-bb25-60f5433f8df6" },
+            new IdentityRole<Guid> { Id = Guid.Parse("10000000-0000-0000-0000-000000000003"), Name = AccountRoles.Admin, NormalizedName = "ADMIN", ConcurrencyStamp = "32845e46-5b30-4429-b798-18fd85d12f29" });
+        modelBuilder.Entity<IdentityUserRole<Guid>>().ToTable("user_roles");
+        modelBuilder.Entity<IdentityUserClaim<Guid>>().ToTable("user_claims");
+        modelBuilder.Entity<IdentityRoleClaim<Guid>>().ToTable("role_claims");
+        modelBuilder.Entity<IdentityUserLogin<Guid>>().ToTable("user_logins");
+        modelBuilder.Entity<IdentityUserToken<Guid>>().ToTable("user_tokens");
+
+        var favorite = modelBuilder.Entity<Favorite>();
+        favorite.ToTable("favorites");
+        favorite.HasKey(f => new { f.UserId, f.PlaceId });
+        favorite.HasOne<AppUser>().WithMany().HasForeignKey(f => f.UserId).OnDelete(DeleteBehavior.Cascade);
+        favorite.HasOne(f => f.Place).WithMany().HasForeignKey(f => f.PlaceId).OnDelete(DeleteBehavior.Cascade);
+
         modelBuilder.HasPostgresExtension("postgis");
 
         var place = modelBuilder.Entity<Place>();
@@ -49,7 +78,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         {
             property.SetColumnName(JsonNamingPolicy.SnakeCaseLower.ConvertName(property.Name));
         }
-
     }
 
     private static ValueConverter<T, string> CreateEnumConverter<T>() where T : struct, Enum =>

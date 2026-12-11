@@ -24,6 +24,8 @@ services:
     environment:
       ConnectionStrings__Default: Host=db;Port=5432;Database=lekplatskartan;Username=lekplatskartan;Password=lekplatskartan-dev
       Database__MigrateOnStartup: "true"
+      ASPNETCORE_ENVIRONMENT: Development
+      Auth__AllowHttp: "true"
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
