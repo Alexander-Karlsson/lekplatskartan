@@ -2,6 +2,8 @@ import { Navigation } from 'lucide-react';
 import { PlaceIcon } from './PlaceIcon';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { ReportButton } from '../community/ReportDialog';
+import { SuggestionButton } from '../community/SuggestionDialog';
 import { PlaceTags } from '../community/PlaceTags';
 import { PlaceReviews } from '../community/PlaceReviews';
 import { PhotoGallery } from '../photos/PhotoGallery';
@@ -32,6 +34,11 @@ export function PlaceCard({ place, favoriteAction, signedIn = false, authPending
             {place.municipalityName}
           </Link>}
         {!place.municipalitySlug && place.municipalityName && <span>{place.municipalityName}</span>}
+      </div>
+      {place.description && <p>{place.description}</p>}
+      <div className="moderation-actions">
+        <SuggestionButton place={place} signedIn={signedIn} />
+        <ReportButton targetType="place" targetId={place.id} signedIn={signedIn} />
       </div>
       <PhotoGallery placeId={place.id} placeName={place.name} signedIn={signedIn} authPending={authPending} />
       {place.tags && <>

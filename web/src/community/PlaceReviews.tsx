@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router';
 import { ApiError, withReturnUrl } from '../accounts/api';
 import { refreshContributions, removeReview, saveReview, useReviews, type Age, type Review, type ReviewInput } from './api';
+import { ReportButton } from './ReportDialog';
 import { ReviewStars } from './RatingSummary';
 
 const ages: Age[] = ['0_2', '2_4', '5_plus', 'mixed'];
@@ -56,7 +57,7 @@ export function PlaceReviews({ id, myReview, signedIn, authPending }: {
     {!signedIn && !authPending && <Link className="button button-soft review-action"
       to={withReturnUrl('/logga-in', location.pathname + location.search)}>{t('community.reviewLogin')}</Link>}
     {signedIn && <>
-      {myReview?.status === 'hidden' && <p className="panel-note">{t('community.reviewHidden')}</p>}
+      {myReview && myReview.status !== 'published' && <p className="panel-note">{t('community.reviewHidden')}</p>}
       {!editing && <div className="review-actions">
         <button type="button" className="button button-soft" onClick={() => {
           save.reset();
@@ -89,9 +90,14 @@ export function PlaceReviews({ id, myReview, signedIn, authPending }: {
         {reviews.data.items.map(review => <li className="review-item" key={review.id}>
           <div className="review-byline"><strong>{review.displayName}</strong>
             <time dateTime={review.createdAt}>{shortDate.format(new Date(review.createdAt))}</time>
+            {review.userId && <details className="moderation-author-menu">
+              <summary aria-label={t('moderation.authorOptions', { name: review.displayName })}>•••</summary>
+              <ReportButton targetType="user" targetId={review.userId} signedIn={signedIn} />
+            </details>}
           </div>
           <ReviewStars rating={review.rating} />
           <p className="review-text">{review.text}</p>
+          <ReportButton targetType="review" targetId={review.id} signedIn={signedIn} />
           <div className="review-visit">
             {review.childAgeGroup && <span>{t(`community.ages.${review.childAgeGroup}`)}</span>}
             {review.visitedOn && <time dateTime={review.visitedOn}>{t('community.visitedOn', {

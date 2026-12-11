@@ -298,6 +298,8 @@ test('holds a new user’s photo privately until a moderator approves it', async
     const preview = await admin.request.get(`/api/moderation/photos/${id}/preview`);
     expect(preview.headers()['content-type']).toBe('image/webp');
     await item.getByRole('button', { name: 'Godkänn' }).click();
+    await adminPage.getByLabel('Motivering (minst 10 tecken)').fill('Fotot visar lekplatsens utrustning.');
+    await adminPage.getByRole('button', { name: 'Spara beslut' }).click();
     await expect(adminPage.getByText('Fotot godkändes.')).toBeVisible();
 
     await publicPage.reload();
@@ -314,6 +316,8 @@ test('holds a new user’s photo privately until a moderator approves it', async
     await publicGallery.getByRole('button', { name: /Visa foto/ }).first().click();
     await publicPage.getByRole('button', { name: 'Rapportera foto' }).click();
     await publicPage.getByLabel('Anledning').selectOption('visar_barn');
+    await publicPage.getByLabel('Beskriv problemet').fill('Kontrollera om bilden visar barn.');
+    await publicPage.getByLabel('Jag intygar i god tro att uppgifterna är korrekta').check();
     await publicPage.getByRole('button', { name: 'Skicka rapport' }).click();
     await expect(publicGallery.getByText('Rapporten skickades. Fotot har dolts.')).toBeVisible();
     expect((await publicPage.request.get(mediaUrl)).ok()).toBe(false);

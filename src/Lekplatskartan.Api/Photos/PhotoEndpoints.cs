@@ -13,8 +13,8 @@ internal static class PhotoEndpoints
 {
     private sealed record UploadInput(Guid PlaceId, string? ContentType, long Size, bool AcceptTerms);
     private sealed record SubmitInput(Guid PlaceId, Guid Key, bool AcceptTerms);
-    private sealed record ReportInput(string? Reason, string? Text);
-    private sealed record RejectInput(string? Reason);
+    private sealed record LegacyReportInput(string? Reason, string? Text, bool Declaration);
+    private sealed record LegacyDecisionInput(string? Reason, string? StatementOfReasons);
 
     public static void MapPhotoEndpoints(this WebApplication app)
     {
@@ -31,12 +31,12 @@ internal static class PhotoEndpoints
         var moderation = app.MapGroup("/api/moderation/photos").RequireAuthorization(AccountRoles.RequireModerator);
         moderation.MapGet("", ModerationQueue);
         moderation.MapGet("/{id:guid}/preview", ModeratorPreview);
-        moderation.MapPost("/{id:guid}/approve", (Guid id, HttpContext ctx, PhotoModeration service, CancellationToken ct) =>
-            service.Decide(id, UserId(ctx)!.Value, "approve", null, ct));
-        moderation.MapPost("/{id:guid}/reject", (Guid id, RejectInput? input, HttpContext ctx, PhotoModeration service, CancellationToken ct) =>
-            service.Decide(id, UserId(ctx)!.Value, "reject", input?.Reason, ct));
-        moderation.MapPost("/{id:guid}/blur", (Guid id, HttpContext ctx, PhotoModeration service, CancellationToken ct) =>
-            service.Decide(id, UserId(ctx)!.Value, "blur", null, ct));
+        foreach (var decision in new[] { "approve", "reject", "blur" })
+        {
+            moderation.MapPost($"/{{id:guid}}/{decision}", (Guid id, LegacyDecisionInput? input, HttpContext ctx,
+                ModerationService service, CancellationToken ct) => service.Decide("photo", id, UserId(ctx)!.Value,
+                    new DecisionInput(decision, input?.Reason, input?.StatementOfReasons, null), ct));
+        }
 
         if (app.Services.GetRequiredService<PhotoMedia>().ServeLocally)
         {
@@ -61,6 +61,8 @@ internal static class PhotoEndpoints
         {
             return Results.Unauthorized();
         }
+        if (await ctx.RequestServices.GetRequiredService<CommunityTrust>().IsBanned(userId, ct))
+            return CommunityTrust.Banned();
         if (!await db.Places.AnyAsync(p => p.Id == input.PlaceId && p.Status == PlaceStatus.Active, ct))
         {
             return Results.NotFound();
@@ -94,6 +96,8 @@ internal static class PhotoEndpoints
         {
             return Results.Unauthorized();
         }
+        if (await ctx.RequestServices.GetRequiredService<CommunityTrust>().IsBanned(userId, ct))
+            return CommunityTrust.Banned();
         var upload = await LockUpload(db, key, userId, ct);
         if (upload is null || !files.ValidToken(upload, token, clock.GetUtcNow()))
         {
@@ -146,6 +150,8 @@ internal static class PhotoEndpoints
         {
             return Results.Unauthorized();
         }
+        if (await ctx.RequestServices.GetRequiredService<CommunityTrust>().IsBanned(userId, ct))
+            return CommunityTrust.Banned();
         var upload = await LockUpload(db, input.Key, userId, ct);
         if (upload is null || upload.PlaceId != input.PlaceId)
         {
@@ -259,48 +265,10 @@ internal static class PhotoEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<IResult> Report(Guid id, ReportInput input, HttpContext ctx, AppDbContext db,
-        PhotoCleanup cleanup, Aggregation aggregation, TimeProvider clock, CancellationToken ct)
-    {
-        if (input.Reason is not ("visar_barn" or "olampligt" or "mitt_foto" or "annat") || input.Text is { Length: > 2000 })
-        {
-            return Problem(400, "Välj en anledning och skriv högst 2 000 tecken.");
-        }
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var reporter = UserId(ctx);
-        if (reporter is { } userId && !await aggregation.LockUser(userId, false, ct))
-        {
-            return Results.Unauthorized();
-        }
-        var photo = await PhotoModeration.Lock(db, id, ct);
-        if (photo is not { Status: "approved" })
-        {
-            return Results.NotFound();
-        }
-
-        db.PhotoReports.Add(new PhotoReport
-        {
-            Id = Guid.NewGuid(),
-            PhotoId = id,
-            UserId = reporter,
-            Reason = input.Reason,
-            Text = input.Text?.Trim(),
-            CreatedAt = clock.GetUtcNow()
-        });
-        if (input.Reason == "visar_barn")
-        {
-            cleanup.QueueVariants(photo, includePrivate: false);
-            photo.Status = "hidden";
-            photo.Publication = Guid.NewGuid();
-        }
-        await db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
-        if (photo.Status == "hidden")
-        {
-            await cleanup.Drain(photo.StorageKey, ct);
-        }
-        return Results.NoContent();
-    }
+    private static Task<IResult> Report(Guid id, LegacyReportInput input, HttpContext ctx, ModerationService service,
+        CancellationToken ct) =>
+        service.Report(new Community.ReportInput("photo", id, input.Reason == "mitt_foto" ? "upphovsratt" : input.Reason,
+            input.Text, null, input.Declaration, null), UserId(ctx), ModerationEndpoints.Origin(ctx), ct);
 
     private static async Task<IResult> ModerationQueue(string? status, HttpContext ctx, AppDbContext db, CancellationToken ct)
     {
@@ -322,7 +290,7 @@ internal static class PhotoEndpoints
                 p.CreatedAt,
                 p.Flags,
                 p.Blurhash,
-                reports = db.PhotoReports.Where(r => r.PhotoId == p.Id).Select(r => new { r.Reason, r.Text }).ToList()
+                reports = db.Reports.Where(r => r.TargetType == "photo" && r.TargetId == p.Id && r.Status == "open").Select(r => new { r.Reason, r.Text }).ToList()
             })
             .ToListAsync(ct);
         return Results.Ok(rows.Select(p => new

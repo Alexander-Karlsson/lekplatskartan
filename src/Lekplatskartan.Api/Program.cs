@@ -25,6 +25,10 @@ if (builder.Environment.IsDevelopment() && migrateOnStartup is null)
 }
 
 builder.Services.AddScoped<Aggregation>();
+builder.Services.AddScoped<CommunityTrust>();
+builder.Services.AddScoped<CommunityContributions>();
+builder.Services.AddScoped<ModerationService>();
+builder.Services.AddScoped<ModerationMessages>();
 builder.Services.AddSingleton<SiteUrls>();
 builder.Services.AddSingleton<SpaTemplate>();
 builder.Services.AddHostedService<AggregationJob>();
@@ -60,6 +64,7 @@ app.MapGet("/api/info", () => TypedResults.Ok(new
 
 app.MapPlaceEndpoints();
 app.MapCommunityEndpoints();
+app.MapModerationEndpoints();
 app.MapPhotoEndpoints();
 app.MapAuthEndpoints();
 app.MapExternalAuthEndpoints();

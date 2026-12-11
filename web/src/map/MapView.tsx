@@ -2,7 +2,8 @@ import { addProtocol, setWorkerUrl, type GeoJSONSource, type Map as LibreMap } f
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { Protocol } from 'pmtiles';
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
-import Map, { AttributionControl, type MapRef } from 'react-map-gl/maplibre';
+import Map, { AttributionControl, Marker, type MapRef } from 'react-map-gl/maplibre';
+import { MapPin } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { selectMapStyle } from './mapStyle';
@@ -20,6 +21,8 @@ interface MapViewProps {
   target: { position: Position; zoom: number } | null;
   onViewport: (viewport: Viewport) => void;
   onSelect: (id: string) => void;
+  pick?: { position: Position | null; onPick: (position: Position) => void };
+  compact?: boolean;
   onRotate: (bearing: number) => void;
 }
 
@@ -40,7 +43,7 @@ if (basemaps.light.usesPmtiles) {
   addProtocol('pmtiles', protocol.tile);
 }
 
-export function MapView({ ref, initialBounds, features, selectedId, target, mobile, onViewport, onSelect, onRotate }: MapViewProps) {
+export function MapView({ ref, initialBounds, features, selectedId, target, mobile, onViewport, onSelect, onRotate, pick, compact }: MapViewProps) {
   const { t } = useTranslation();
   const map = useRef<MapRef>(null);
   const [pointer, setPointer] = useState(false);
@@ -53,7 +56,7 @@ export function MapView({ ref, initialBounds, features, selectedId, target, mobi
   const [west, south, east, north] = initialBounds;
   const initialViewState = {
     bounds: [[west, south], [east, north]] as [Position, Position],
-    fitBoundsOptions: { padding: mobile
+    fitBoundsOptions: { padding: compact ? 24 : mobile
       ? { top: 150, right: 44, bottom: 166, left: 28 }
       : { top: 124, right: 72, bottom: 52, left: 420 } },
   };
@@ -117,8 +120,12 @@ export function MapView({ ref, initialBounds, features, selectedId, target, mobi
           onMoveEnd={({ target: instance }) => reportViewport(instance)}
           onMouseMove={({ features }) => setPointer(Boolean(features?.length))}
           onMouseLeave={() => setPointer(false)}
-          cursor={pointer ? 'pointer' : ''}
-          onClick={async ({ features, target: instance }) => {
+          cursor={pick ? 'crosshair' : pointer ? 'pointer' : ''}
+          onClick={async ({ features, target: instance, lngLat }) => {
+            if (pick) {
+              pick.onPick([lngLat.wrap().lng, lngLat.lat]);
+              return;
+            }
             const feature = features?.[0];
             if (feature?.geometry.type !== 'Point') return;
             if (feature.layer.id === 'place-pins') {
@@ -139,6 +146,10 @@ export function MapView({ ref, initialBounds, features, selectedId, target, mobi
           }}
         >
           <PlaceLayers features={features} selectedId={selectedId} theme={theme} clusterFont={basemap.clusterFont} />
+          {pick?.position && <Marker longitude={pick.position[0]} latitude={pick.position[1]} anchor="bottom" draggable
+            onDragEnd={({ lngLat }) => pick.onPick([lngLat.wrap().lng, lngLat.lat])}>
+            <span className="community-pin" aria-hidden="true"><MapPin size={28} /></span>
+          </Marker>}
           <AttributionControl position="bottom-right" compact={false} customAttribution={basemap.attribution} />
         </Map>
       </div>

@@ -42,6 +42,9 @@ internal static class SitemapEndpoints
             Disallow: /aterstall-losenord
             Disallow: /profil
             Disallow: /favoriter
+            Disallow: /moderering
+            Disallow: /mina-bidrag
+            Disallow: /notiser
             Sitemap: {urls.Absolute("/sitemap.xml")}
 
             """, "text/plain", Encoding.UTF8));
@@ -58,7 +61,8 @@ internal static class SitemapEndpoints
         await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
         var municipalityCount = await db.Municipalities.CountAsync(ct);
         var placeCount = await db.Places.CountAsync(p => p.Status == PlaceStatus.Active, ct);
-        var total = 1 + municipalityCount + placeCount;
+        string[] staticPaths = ["/", "/rapportera"];
+        var total = staticPaths.Length + municipalityCount + placeCount;
         var pages = (total - 1) / limit + 1;
         if (page.HasValue && (page.Value < 1 || page.Value > pages))
         {
@@ -72,11 +76,8 @@ internal static class SitemapEndpoints
 
         var offset = ((page ?? 1) - 1) * limit;
         var entries = new List<XElement>(limit);
-        if (offset == 0)
-        {
-            entries.Add(Entry(urls.Absolute("/"), null));
-        }
-        var skipMunicipalities = Math.Max(0, offset - 1);
+        entries.AddRange(staticPaths.Skip(offset).Take(limit).Select(path => Entry(urls.Absolute(path), null)));
+        var skipMunicipalities = Math.Max(0, offset - staticPaths.Length);
         if (skipMunicipalities < municipalityCount && entries.Count < limit)
         {
             var towns = await PlaceCatalog.MunicipalityRoutes(db).OrderBy(m => m.Code).Skip(skipMunicipalities)
@@ -97,7 +98,7 @@ internal static class SitemapEndpoints
         if (entries.Count < limit)
         {
             var places = await PlaceCatalog.ActivePlaces(db).OrderBy(p => p.Place.Id)
-                .Skip(Math.Max(0, offset - 1 - municipalityCount)).Take(limit - entries.Count)
+                .Skip(Math.Max(0, offset - staticPaths.Length - municipalityCount)).Take(limit - entries.Count)
                 .Select(p => new
                 {
                     p.Place.Slug,

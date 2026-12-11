@@ -45,16 +45,6 @@ public sealed class PhotoUpload
     public DateTimeOffset? SubmittedAt { get; set; }
 }
 
-public sealed class PhotoReport
-{
-    public Guid Id { get; set; }
-    public Guid PhotoId { get; set; }
-    public Guid? UserId { get; set; }
-    public string Reason { get; set; } = "";
-    public string? Text { get; set; }
-    public DateTimeOffset CreatedAt { get; set; }
-}
-
 public sealed class PhotoBlobDeletion
 {
     public Guid Id { get; set; } = Guid.NewGuid();
@@ -88,11 +78,6 @@ internal static class PhotoModelConfiguration
         upload.HasOne<AppUser>().WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Restrict);
         upload.HasOne<Place>().WithMany().HasForeignKey(p => p.PlaceId).OnDelete(DeleteBehavior.Cascade);
         upload.HasIndex(p => p.ExpiresAt);
-
-        var report = builder.Entity<PhotoReport>();
-        report.ToTable("photo_reports");
-        report.HasOne<Photo>().WithMany().HasForeignKey(r => r.PhotoId).OnDelete(DeleteBehavior.Cascade);
-        report.HasOne<AppUser>().WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.SetNull);
 
         var deletion = builder.Entity<PhotoBlobDeletion>();
         deletion.ToTable("photo_blob_deletions");

@@ -33,7 +33,8 @@ export interface ReviewInput {
 export interface Review extends ReviewInput {
   id: string;
   displayName: string;
-  status: 'published' | 'hidden';
+  userId?: string | null;
+  status: 'published' | 'hidden' | 'temporarily_hidden';
   createdAt: string;
   editedAt: string | null;
 }

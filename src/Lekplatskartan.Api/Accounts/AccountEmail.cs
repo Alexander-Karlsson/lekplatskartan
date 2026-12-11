@@ -5,7 +5,12 @@ using Microsoft.AspNetCore.Identity;
 
 namespace Lekplatskartan.Api.Accounts;
 
-internal abstract class AccountEmail : IEmailSender<AppUser>
+public interface IModerationEmailSender : IEmailSender<AppUser>
+{
+    Task SendModerationAsync(string email, string subject, string body);
+}
+
+internal abstract class AccountEmail : IModerationEmailSender
 {
     public Task SendConfirmationLinkAsync(AppUser user, string email, string confirmationLink) =>
         Send(email, "Bekräfta din e-postadress på Lekplatskartan",
@@ -18,6 +23,8 @@ internal abstract class AccountEmail : IEmailSender<AppUser>
     public Task SendPasswordResetCodeAsync(AppUser user, string email, string resetCode) =>
         Send(email, "Kod för lösenordsåterställning på Lekplatskartan",
             $"Din kod för lösenordsåterställning är {resetCode}.", null);
+
+    public Task SendModerationAsync(string email, string subject, string body) => Send(email, subject, body, null);
 
     protected abstract Task Send(string email, string subject, string body, string? link);
 }

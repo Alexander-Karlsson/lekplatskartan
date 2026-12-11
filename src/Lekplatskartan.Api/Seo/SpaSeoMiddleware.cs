@@ -39,6 +39,8 @@ internal sealed class SpaSeoMiddleware(RequestDelegate next)
         var page = segments switch
         {
             [""] => HomePage(urls),
+            ["", "rapportera"] => new Page("Rapportera innehåll | Lekplatskartan",
+                "Anmäl olagligt eller olämpligt innehåll på Lekplatskartan.", "/rapportera", "Rapportera innehåll", null),
             ["", "lekplats", var municipality, var place] => await PlacePage(db, urls, municipality, place, ct),
             ["", "lekplatser", var municipality] => await MunicipalityPage(db, urls, municipality, ct),
             _ => null

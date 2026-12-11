@@ -122,6 +122,7 @@ public sealed class SeoTests
         var expected = new Dictionary<string, string?>
         {
             [Origin + "/"] = null,
+            [Origin + "/rapportera"] = null,
             [Origin + MunicipalityPath] = "2024-06-08",
             [Origin + FirstPath] = "2024-06-08",
             [Origin + SecondPath] = "2024-06-02"
@@ -136,7 +137,7 @@ public sealed class SeoTests
         Assert.Equal(SitemapXml + "sitemapindex", index.Name);
         var links = index.Elements(SitemapXml + "sitemap")
             .Select(element => (string)element.Element(SitemapXml + "loc")!).ToArray();
-        Assert.Equal(new[] { Origin + "/sitemap-1.xml", Origin + "/sitemap-2.xml" }, links);
+        Assert.Equal(new[] { Origin + "/sitemap-1.xml", Origin + "/sitemap-2.xml", Origin + "/sitemap-3.xml" }, links);
 
         var all = new List<KeyValuePair<string, string?>>();
         foreach (var link in links)
@@ -144,11 +145,11 @@ public sealed class SeoTests
             var page = await Sitemap(splitClient, new Uri(link).AbsolutePath);
             Assert.Equal(SitemapXml + "urlset", page.Name);
             var entries = Links(page).ToArray();
-            Assert.Equal(2, entries.Length);
+            Assert.Equal(link.EndsWith("-3.xml", StringComparison.Ordinal) ? 1 : 2, entries.Length);
             all.AddRange(entries);
         }
         Assert.Equal(expected.OrderBy(pair => pair.Key), all.OrderBy(pair => pair.Key));
-        using var outOfRange = await splitClient.GetAsync("/sitemap-3.xml", Ct);
+        using var outOfRange = await splitClient.GetAsync("/sitemap-4.xml", Ct);
         Assert.Equal(HttpStatusCode.NotFound, outOfRange.StatusCode);
     }
 
