@@ -74,9 +74,9 @@ it('checks photo MIME, bytes and terms, shows progress and displays pending stat
   vi.stubGlobal('fetch', vi.fn(async (path: string) => Response.json(
     path === '/api/photos/limits' ? { maxBytes: 32 } : uploaded ? [pending] : [],
   )));
-  vi.stubGlobal('URL', Object.assign(class extends URL {}, {
-    createObjectURL: vi.fn(() => 'blob:http://localhost/photo-preview'), revokeObjectURL: vi.fn(),
-  }));
+  const close = vi.fn();
+  vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width: 10, height: 10, close })));
+  HTMLCanvasElement.prototype.getContext = vi.fn(() => ({ drawImage: vi.fn() })) as never;
   vi.mocked(uploadPhoto).mockImplementation(async (_placeId, _file, _signal, progress) => {
     progress(42);
     await new Promise<void>(resolve => { finish = resolve; });
@@ -93,7 +93,8 @@ it('checks photo MIME, bytes and terms, shows progress and displays pending stat
   expect(screen.getByRole('alert')).toHaveTextContent('Bilden måste innehålla data');
   const actual = new File(['mock-contents'], 'parken.png', { type: 'image/png' });
   fireEvent.change(picker, { target: { files: [actual] } });
-  expect(screen.getByRole('img', { name: 'Förhandsvisning av vald bild' })).toHaveAttribute('src', 'blob:http://localhost/photo-preview');
+  expect(screen.getByRole('img', { name: 'Förhandsvisning av vald bild' }).tagName).toBe('CANVAS');
+  expect(screen.queryByRole('img', { name: 'Förhandsvisning av vald bild' })).not.toHaveAttribute('src');
   expect(submit).toBeDisabled();
   fireEvent.click(screen.getByRole('checkbox', { name: /inga identifierbara personer/ }));
   fireEvent.submit(submit.closest('form')!);

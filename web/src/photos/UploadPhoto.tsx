@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api } from '../accounts/api';
 import { defaultMaxBytes, photoTypes, uploadPhoto } from './api';
+import { PhotoPreview } from './PhotoPreview';
 
 export function UploadPhoto({ placeId, onUploaded }: { placeId: string; onUploaded: () => void }) {
   const { data } = useQuery({
@@ -15,17 +16,14 @@ export function UploadPhoto({ placeId, onUploaded }: { placeId: string; onUpload
   const maxLabel = `${new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 2 }).format(maxBytes / unitBytes)} ${sizeUnit}`;
   const [file, setFile] = useState<File | null>(null);
   const [accepted, setAccepted] = useState(false);
-  const [preview, setPreview] = useState<string>();
   const [percent, setPercent] = useState<number | null>(null);
   const [error, setError] = useState('');
   const controller = useRef<AbortController | null>(null);
 
-  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
   useEffect(() => () => controller.current?.abort(), []);
 
   function pick(candidate: File | undefined) {
     setFile(null);
-    setPreview(undefined);
     setError('');
     if (!candidate) return;
     if (!photoTypes.includes(candidate.type)) {
@@ -34,7 +32,6 @@ export function UploadPhoto({ placeId, onUploaded }: { placeId: string; onUpload
       setError(`Bilden måste innehålla data och får vara högst ${maxLabel}.`);
     } else {
       setFile(candidate);
-      setPreview(URL.createObjectURL(candidate));
     }
   }
 
@@ -65,7 +62,7 @@ export function UploadPhoto({ placeId, onUploaded }: { placeId: string; onUpload
       <input type="file" accept={photoTypes.join(',')} required disabled={percent !== null}
         onChange={event => pick(event.target.files?.[0])} />
     </label>
-    {preview && isBlobUrl(preview) && <img className="photo-image" src={preview} alt="Förhandsvisning av vald bild" />}
+    {file && <PhotoPreview file={file} />}
     {percent !== null && <div>
       <label>Laddar upp bilden <progress max={100} value={percent} /></label>
       <span>{percent} %</span>
@@ -75,8 +72,4 @@ export function UploadPhoto({ placeId, onUploaded }: { placeId: string; onUpload
       Ladda upp foto
     </button>
   </form>;
-}
-
-function isBlobUrl(value: string) {
-  return /^blob:https?:\/\/[^\s"'<>]+$/.test(value);
 }

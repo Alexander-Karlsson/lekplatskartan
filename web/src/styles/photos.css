@@ -111,6 +111,7 @@
 .photo-dialog::backdrop { background: rgb(0 0 0 / 55%); }
 
 .photo-image {
+  max-width: 100%;
   display: block;
   width: 100%;
   max-height: 240px;
