@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { isPlacePage } from './cache';
 
 const storageKey = 'lekplatskartan:recent-places';
@@ -46,6 +46,45 @@ function subscribe(notify: () => void) {
 
 export function useRecentPlaces() {
   return useSyncExternalStore(subscribe, readRecentPlaces);
+}
+
+function subscribeCleared(onCleared: () => void) {
+  function notifyIfEmpty() {
+    if (readRecentPlaces().length === 0) onCleared();
+  }
+  function onStorage(event: StorageEvent) {
+    if (event.key === storageKey || event.key === null) notifyIfEmpty();
+  }
+  window.addEventListener(changeEvent, notifyIfEmpty);
+  window.addEventListener('storage', onStorage);
+  return () => {
+    window.removeEventListener(changeEvent, notifyIfEmpty);
+    window.removeEventListener('storage', onStorage);
+  };
+}
+
+// The open place is recorded again when its details reload. After logout that
+// reload must not put the previous account's place back; a later selection may.
+export function useRememberOpenPlace(place: RecentPlace | null, selectedId: string | undefined) {
+  const blockedPath = useRef<string | null>(null);
+  const path = place?.path ?? null;
+  const id = place?.id;
+  const name = place?.name;
+
+  useEffect(() => {
+    if (!selectedId) {
+      blockedPath.current = null;
+      return;
+    }
+    if (!path) return;
+    if (blockedPath.current && blockedPath.current !== path) blockedPath.current = null;
+    return subscribeCleared(() => { blockedPath.current = path; });
+  }, [path, selectedId]);
+
+  useEffect(() => {
+    if (!selectedId || !id || !name || !path || blockedPath.current === path) return;
+    rememberPlace({ id, name, path });
+  }, [id, name, path, selectedId]);
 }
 
 export function rememberPlace(place: RecentPlace) {

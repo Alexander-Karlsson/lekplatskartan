@@ -17,7 +17,7 @@ import { LazyMapView } from './map/LazyMapView';
 import type { MapActions } from './map/MapView';
 import { MapControls } from './map/MapControls';
 import { RecentPlaces } from './pwa/RecentPlaces';
-import { rememberPlace } from './pwa/recentPlaces';
+import { useRememberOpenPlace } from './pwa/recentPlaces';
 import { useOffline } from './pwa/useOffline';
 import { useMediaQuery } from './useMediaQuery';
 import type { SheetSnap } from './components/sheetSnap';
@@ -91,13 +91,14 @@ export function App() {
   const nearby = useNearby(position, filters);
   const detail = usePlace(selectedId, route?.params.kommun, user?.id);
   const municipality = route?.params.kommun;
-  useEffect(() => {
-    if (!selectedId || !detail.data) return;
-    const path = municipality
+  const openPlace = selectedId && detail.data ? {
+    id: detail.data.id,
+    name: detail.data.name,
+    path: municipality
       ? `/lekplats/${encodeURIComponent(municipality)}/${encodeURIComponent(selectedId)}`
-      : `/?${new URLSearchParams({ place: selectedId })}`;
-    rememberPlace({ id: detail.data.id, name: detail.data.name, path });
-  }, [detail.data, municipality, selectedId]);
+      : `/?${new URLSearchParams({ place: selectedId })}`,
+  } : null;
+  useRememberOpenPlace(openPlace, selectedId);
   const detailStatus = detail.error instanceof ApiError ? detail.error.status : undefined;
   const detailPageError = selectedId && !detail.data && (detailStatus === 404 ? 'place'
     : !offline && detailStatus !== undefined && detailStatus >= 500 ? 'server' : undefined);

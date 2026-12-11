@@ -40,7 +40,7 @@ test('hides the previous account recently viewed places and round after logout',
 
   await page.getByLabel(`Kontomeny för ${name}`).click();
   await page.getByRole('button', { name: 'Logga ut' }).click();
-  await expect(page.getByRole('link', { name: 'Logga in' })).toBeVisible();
+  await expect(page.getByRole('banner').getByRole('link', { name: 'Logga in' })).toBeVisible();
   await page.goto('/runda');
   await expectPreviousAccountStateGone(page, context);
 });
