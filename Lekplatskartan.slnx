@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Lekplatskartan.Api/Lekplatskartan.Api.csproj" />
+    <Project Path="src/Lekplatskartan.Domain/Lekplatskartan.Domain.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Lekplatskartan.Api.Tests/Lekplatskartan.Api.Tests.csproj" />
+  </Folder>
+</Solution>

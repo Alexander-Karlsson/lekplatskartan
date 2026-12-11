@@ -1,0 +1,22 @@
+# .NET
+[Bb]in/
+[Oo]bj/
+.vs/
+*.user
+*.suo
+TestResults/
+artifacts/
+[Pp]ublish/
+*.pubxml.user
+
+# Node and Vite
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+
+# Local files
+.DS_Store
