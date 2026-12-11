@@ -30,6 +30,8 @@ internal static class BrowserTestHost
             .UseContentRoot(Path.Combine(Directory.GetCurrentDirectory(), "src", "Lekplatskartan.Api"))
             .UseWebRoot(webRoot)
             .UseUrls("http://localhost:5081")
+            // Only the API on port 5080 processes photos, so a second worker with a different storage root can never reject an upload.
+            .UseSetting("Photos:RunJobs", "false")
             .UseSetting("Auth:AllowHttp", "true")
             .UseSetting("Authentication:Google:ClientId", "browser-test-client")
             .UseSetting("Authentication:Google:ClientSecret", "browser-test-placeholder")

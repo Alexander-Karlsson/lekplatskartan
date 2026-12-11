@@ -126,6 +126,107 @@ public sealed partial class AccountTests
     }
 
     [DockerFact]
+    public async Task Missing_photo_original_is_retried_and_processed_when_restored()
+    {
+        using var root = new PhotoRoot();
+        var clock = new PhotoClock();
+        await using var app = await StartPhotos(root, new FaceStub([]), builder => builder.ConfigureTestServices(services =>
+            services.AddSingleton<TimeProvider>(clock)));
+        using var owner = Client(app);
+        await RegisterAndLogin(owner, app, Email());
+        var place = await PhotoPlace(app);
+        var bytes = PhotoImageTests.Picture();
+        var (key, id) = await SubmitPhoto(owner, place, bytes);
+        var original = root.File(false, PhotoMedia.OriginalKey(key));
+        File.Delete(original);
+
+        await ProcessPhoto(app, id);
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var photo = await db.Photos.AsNoTracking().SingleAsync(p => p.Id == id, Ct);
+        Assert.Equal("pending", photo.Status);
+        Assert.Equal("OriginalMissing", photo.LastError);
+        Assert.Equal(1, photo.Attempts);
+        Assert.NotNull(photo.RetryAt);
+        Assert.Equal(clock.Now.AddSeconds(10), photo.RetryAt.Value, TimeSpan.FromMicroseconds(1));
+        Assert.Null(photo.ProcessedAt);
+        Assert.Null(photo.RejectionReason);
+
+        await File.WriteAllBytesAsync(original, bytes, Ct);
+        clock.Now = photo.RetryAt.Value.AddSeconds(1);
+        await ProcessPhoto(app, id);
+
+        photo = await db.Photos.AsNoTracking().SingleAsync(p => p.Id == id, Ct);
+        Assert.Equal("pending", photo.Status);
+        Assert.Equal(2, photo.Attempts);
+        Assert.NotNull(photo.ProcessedAt);
+        Assert.Null(photo.LastError);
+        Assert.Null(photo.RejectionReason);
+        Assert.True(File.Exists(root.File(false, PhotoMedia.ReviewKey(photo, 320))));
+    }
+
+    [DockerFact]
+    public async Task Missing_photo_original_is_rejected_after_three_attempts()
+    {
+        using var root = new PhotoRoot();
+        var clock = new PhotoClock();
+        await using var app = await StartPhotos(root, new FaceStub([]), builder => builder.ConfigureTestServices(services =>
+            services.AddSingleton<TimeProvider>(clock)));
+        using var owner = Client(app);
+        await RegisterAndLogin(owner, app, Email());
+        var place = await PhotoPlace(app);
+        var (key, id) = await SubmitPhoto(owner, place, PhotoImageTests.Picture());
+        File.Delete(root.File(false, PhotoMedia.OriginalKey(key)));
+
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        for (var attempt = 1; attempt <= 2; attempt++)
+        {
+            await ProcessPhoto(app, id);
+            var pending = await db.Photos.AsNoTracking().SingleAsync(p => p.Id == id, Ct);
+            Assert.Equal("pending", pending.Status);
+            Assert.Equal(attempt, pending.Attempts);
+            Assert.NotNull(pending.RetryAt);
+            Assert.Equal(clock.Now.AddSeconds(attempt * 10), pending.RetryAt.Value, TimeSpan.FromMicroseconds(1));
+            clock.Now = pending.RetryAt.Value.AddSeconds(1);
+        }
+
+        await ProcessPhoto(app, id);
+        var photo = await db.Photos.AsNoTracking().SingleAsync(p => p.Id == id, Ct);
+        Assert.Equal("rejected", photo.Status);
+        Assert.Equal(3, photo.Attempts);
+        Assert.Equal("OriginalMissing", photo.LastError);
+        Assert.Equal("Originalfilen saknas eller har gått ut.", photo.RejectionReason);
+        Assert.NotNull(photo.ProcessedAt);
+    }
+
+    [DockerFact]
+    public async Task Missing_photo_original_past_retention_is_rejected_on_the_first_attempt()
+    {
+        using var root = new PhotoRoot();
+        var clock = new PhotoClock();
+        await using var app = await StartPhotos(root, new FaceStub([]), builder => builder
+            .UseSetting("Photos:RetentionHours", "2")
+            .ConfigureTestServices(services => services.AddSingleton<TimeProvider>(clock)));
+        using var owner = Client(app);
+        await RegisterAndLogin(owner, app, Email());
+        var place = await PhotoPlace(app);
+        var (key, id) = await SubmitPhoto(owner, place, PhotoImageTests.Picture());
+        File.Delete(root.File(false, PhotoMedia.OriginalKey(key)));
+        clock.Now = clock.Now.AddHours(3);
+
+        await ProcessPhoto(app, id);
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var photo = await db.Photos.AsNoTracking().SingleAsync(p => p.Id == id, Ct);
+        Assert.Equal("rejected", photo.Status);
+        Assert.Equal(1, photo.Attempts);
+        Assert.Equal("Originalfilen saknas eller har gått ut.", photo.RejectionReason);
+        Assert.NotNull(photo.ProcessedAt);
+        Assert.Null(photo.RetryAt);
+    }
+
+    [DockerFact]
     public async Task Upload_rejects_bad_terms_size_mime_bytes_users_and_tokens()
     {
         using var root = new PhotoRoot();
