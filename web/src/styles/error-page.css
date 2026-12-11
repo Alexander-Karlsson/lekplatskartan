@@ -1,0 +1,25 @@
+.error-page {
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  padding: var(--edge);
+}
+
+.error-page-card {
+  width: min(100%, 30rem);
+  padding: clamp(20px, 6vw, 40px);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-panel);
+  text-align: center;
+}
+
+.error-page-card h1 {
+  margin: 0;
+  font-size: var(--text-display);
+}
+
+.error-page-status {
+  margin-top: 0;
+  color: var(--color-accent-ink);
+  font-weight: 600;
+}

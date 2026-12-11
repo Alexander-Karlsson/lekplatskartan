@@ -77,7 +77,23 @@ if (app.Environment.WebRootFileProvider.GetFileInfo("index.html").Exists)
 {
     app.UseMiddleware<SpaSeoMiddleware>();
     app.UseStaticFiles();
-    app.MapFallbackToFile("index.html");
+    string[] spaRoutes =
+    [
+        "/", "/lekplats/{municipality}/{slug}", "/lekplatser/{municipality}",
+        "/logga-in", "/registrera", "/bekrafta-epost", "/glomt-losenord", "/aterstall-losenord",
+        "/rapportera", "/notiser", "/mina-bidrag", "/moderering", "/moderering/logg", "/moderering/foton",
+        "/profil", "/favoriter", "/integritet", "/villkor", "/runda"
+    ];
+    foreach (var route in spaRoutes)
+    {
+        app.MapFallbackToFile(route, "index.html");
+    }
+
+    app.MapFallback(async (HttpContext ctx, SpaTemplate template) =>
+    {
+        ctx.Response.Headers["X-Robots-Tag"] = "noindex";
+        return Results.Content(await template.Read(), "text/html", statusCode: StatusCodes.Status404NotFound);
+    }).WithMetadata(new HttpMethodMetadata([HttpMethods.Get, HttpMethods.Head]));
 }
 
 app.UseRouting();

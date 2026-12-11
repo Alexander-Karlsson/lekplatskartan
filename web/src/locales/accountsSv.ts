@@ -65,7 +65,7 @@ export const accountsSv = {
   unfavorite: 'Ta bort favorit',
   favoriteLogin: 'Logga in för att spara som favorit',
   favoriteLoading: 'Hämtar favoriter…',
-  favoriteEmpty: 'Du har inga sparade favoriter än.',
+  favoriteEmpty: 'Du har inga sparade favoriter än. Hitta en lekplats på kartan och spara den med hjärtat.',
   favoriteError: 'Det gick inte att uppdatera favoriten.',
   toMap: 'Till kartan',
 };

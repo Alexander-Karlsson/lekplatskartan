@@ -1,0 +1,18 @@
+.community-filter-rail .chip {
+  border: 1px solid var(--color-muted);
+  background: var(--glass-solid);
+  color: var(--color-ink);
+}
+
+.community-filter-rail .chip[aria-pressed='true'] {
+  border-color: var(--color-accent-ink);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-ink);
+  box-shadow: var(--glass-shadow-small);
+}
+
+.empty-state-content {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}

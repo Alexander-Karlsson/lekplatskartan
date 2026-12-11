@@ -1,0 +1,47 @@
+.round-stops {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-inline-start: 1.75rem;
+}
+
+.round-stops li {
+  padding: 8px 12px;
+  border-radius: var(--radius-card);
+  background: var(--color-fill);
+  overflow-wrap: anywhere;
+}
+
+.round-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.round-actions .button:disabled { opacity: 0.6; }
+.round-actions .button:disabled, .account-main > .button:disabled { cursor: default; }
+
+.account-favorite-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.round-checkbox {
+  position: relative;
+  display: inline-flex;
+  min-width: 44px;
+  min-height: 44px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+  cursor: pointer;
+}
+
+.round-checkbox input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--color-accent-button);
+}

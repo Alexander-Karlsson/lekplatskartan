@@ -1,6 +1,7 @@
 import { addTransitionType, startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useMatch, useNavigate, useSearchParams } from 'react-router';
 import { AppBar } from './components/AppBar';
+import { ErrorPage } from './components/ErrorPage';
 import { FavoriteAction } from './accounts/FavoriteAction';
 import { useAuth } from './accounts/auth';
 import { AddPlace, AddPlaceButton, coordinatePair } from './community/AddPlace';
@@ -10,6 +11,7 @@ import { PlaceFilters } from './community/PlaceFilters';
 import { useDocumentTitle } from './community/useDocumentTitle';
 import { useTranslation } from 'react-i18next';
 import { PlaceCard } from './components/PlaceCard';
+import { PlaceSearch } from './components/PlaceSearch';
 import { PlacesPanel } from './components/PlacesPanel';
 import { LazyMapView } from './map/LazyMapView';
 import type { MapActions } from './map/MapView';
@@ -19,7 +21,7 @@ import { rememberPlace } from './pwa/recentPlaces';
 import { useOffline } from './pwa/useOffline';
 import { useMediaQuery } from './useMediaQuery';
 import type { SheetSnap } from './components/sheetSnap';
-import { asFeature, emptyPlaces, filterParams, placeUrl, readFilters, useMunicipalities, useNearby, usePlace, usePlaces,
+import { asFeature, emptyPlaces, filterParams, noFilters, placeUrl, readFilters, useMunicipalities, useNearby, usePlace, usePlaces,
   type Bounds, type Filters, type PlaceFeature, type Position } from './places';
 
 const pilotBounds: Bounds = [12.10, 58.20, 12.50, 58.46];
@@ -34,6 +36,7 @@ export function App() {
   const { user, isPending: authPending } = useAuth();
   const [params, setParams] = useSearchParams();
   const filters = readFilters(params);
+  const hasFilters = filterParams(filters).size > 0;
   const selectedId = route?.params.slug || params.get('place') || undefined;
   const [focusId, setFocusId] = useState(selectedId);
   const [snap, setSnap] = useState<SheetSnap>(selectedId || offline ? 'half' : 'peek');
@@ -95,11 +98,12 @@ export function App() {
       : `/?${new URLSearchParams({ place: selectedId })}`;
     rememberPlace({ id: detail.data.id, name: detail.data.name, path });
   }, [detail.data, municipality, selectedId]);
-  const detailError = detail.error instanceof ApiError && detail.error.status === 404
-    ? t('community.placesMissing') : t('detailError');
+  const detailStatus = detail.error instanceof ApiError ? detail.error.status : undefined;
+  const detailPageError = selectedId && !detail.data && (detailStatus === 404 ? 'place'
+    : !offline && detailStatus !== undefined && detailStatus >= 500 ? 'server' : undefined);
   const title = detail.data
     ? [detail.data.name, detail.data.municipalityName].filter(Boolean).join(' · ')
-    : detail.isError ? detailError : undefined;
+    : detail.isError && !detailPageError ? t('detailError') : undefined;
   useDocumentTitle(title, location.pathname, !selectedId);
   const municipalities = useMunicipalities();
   const { lat, lon } = detail.data ?? {};
@@ -150,9 +154,14 @@ export function App() {
     }, error => setLocationStatus(error.code === 1 ? 'denied' : 'unavailable'), { timeout: 10000 });
   }
 
+  if (detailPageError) return <ErrorPage kind={detailPageError} />;
+
   return (
     <div className="app">
-      <AppBar showSearch />
+      <AppBar search={<PlaceSearch disabled={offline || addMode} onSelect={slug => {
+        setFocusId(slug);
+        setSnap('half');
+      }} />} />
       <main className="workspace" data-snap={snap}>
         {offline ? <div className="map" aria-hidden="true" /> :
         <LazyMapView ref={map} initialBounds={pilotBounds} features={mapPlaces} selectedId={detail.data?.id ?? selectedId}
@@ -176,10 +185,11 @@ export function App() {
           truncated={!position && mapPlaces.truncated} status={position ? nearby.status : places.status}
           snap={snap} onSnap={mobile ? setSnap : undefined} onSelect={selectFromList} onClose={() => selectPlace()}
           onLocate={offline ? undefined : locate} onResetLocation={position ? () => setPosition(null) : undefined} locationStatus={locationStatus}
+          onClearFilters={hasFilters ? () => setFilters(noFilters) : undefined} onZoomOut={() => map.current?.zoomOut()}
           savedPlaces={offline ? <RecentPlaces /> : undefined}
           detail={selectedId && <>
             {detail.isPending && <p className="panel-note" role="status">{t('detailLoading')}</p>}
-            {detail.isError && <p className="panel-note" role="alert">{detailError}</p>}
+            {detail.isError && <p className="panel-note" role="alert">{t('detailError')}</p>}
             {detail.data && <PlaceCard key={`${detail.data.id}/${user?.id ?? ''}`} place={detail.data} signedIn={Boolean(user)}
               authPending={authPending} favoriteAction={<FavoriteAction place={detail.data} />} />}
           </>} />

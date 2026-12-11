@@ -89,7 +89,19 @@ function Queue({ userId }: { userId: string }) {
       </select></label>
     </div>
     {saved && <p role="status">{t('moderation.decisionSaved')}</p>}
-    <QueryFeedback pending={query.isPending} error={query.isError} empty={query.data?.items.length === 0} />
+    <QueryFeedback pending={query.isPending} error={query.isError} />
+    {query.isSuccess && query.data.items.length === 0 && <div className="empty-state">
+      <div className="empty-state-content">
+        <p>{t(type || status !== 'open' || page !== 1 ? 'moderation.noMatchingCases' : 'moderation.queueEmpty')}</p>
+        {type || status !== 'open' || page !== 1
+          ? <button className="button button-soft" type="button" onClick={() => { setType(''); setStatus('open'); setPage(1); }}>
+            {t('filterEmptyAction')}
+          </button>
+          : <button className="button button-soft" type="button" disabled={query.isFetching} onClick={() => void query.refetch()}>
+            {t('moderation.refreshQueue')}
+          </button>}
+      </div>
+    </div>}
     <ul className="moderation-list">
       {query.data?.items.map(row => {
         const image = row.previewUrl ? previewLink(row.id) : undefined;
