@@ -5,7 +5,8 @@ import type { PlaceDetails } from '../places';
 import { renderWithQuery } from '../test/renderWithQuery';
 import { NotificationsPage } from './CommunityPages';
 import { ModeratorPage } from './ModeratorPage';
-import { ReportDialog, ReportPage } from './ReportDialog';
+import { ReportDialog } from './ReportDialog';
+import { ReportPage } from './ReportPage';
 import { SuggestionButton } from './SuggestionDialog';
 
 const account: Account = {

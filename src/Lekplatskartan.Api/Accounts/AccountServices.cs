@@ -197,7 +197,7 @@ internal static class AccountServices
         var uploadOrigin = PhotoServices.UploadOrigin(app.Configuration);
         var csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
             $"connect-src 'self' {tileSources} {uploadOrigin}; img-src 'self' data: blob: {tileSources} {mediaOrigin}; " +
-            "worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
+            "worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 
         app.UseForwardedHeaders();
         app.Use(async (ctx, next) =>

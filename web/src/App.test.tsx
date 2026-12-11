@@ -38,7 +38,7 @@ it('renders a Swedish app bar, empty places panel and visible map attribution', 
   expect(screen.getByRole('button', { name: 'Lägg till plats' })).toBeVisible();
   expect(screen.getByRole('link', { name: 'Rapportera innehåll' })).toHaveAttribute('href', '/rapportera');
 
-  const map = screen.getByRole('region', { name: 'Karta över Trollhättan och Vänersborg' });
+  const map = await screen.findByRole('region', { name: 'Karta över Trollhättan och Vänersborg' });
   const osmCredit = within(map).getByRole('link', { name: '© OpenStreetMap contributors' });
   expect(osmCredit).toBeVisible();
   expect(osmCredit).toHaveAttribute('href', 'https://www.openstreetmap.org/copyright');
@@ -63,6 +63,7 @@ it('uses the map pin and coordinates to add a place only after validation and du
   });
   vi.stubGlobal('fetch', fetcher);
   renderWithQuery(<App />);
+  await screen.findByRole('region', { name: 'Karta över Trollhättan och Vänersborg' });
   await screen.findByLabelText('Kontomeny för Platsskapare');
   fireEvent.click(screen.getByRole('button', { name: 'Lägg till plats' }));
   expect(screen.getByRole('heading', { name: 'Välj plats på kartan' })).toHaveFocus();
@@ -209,6 +210,7 @@ it('routes custom zoom and compass buttons to the map camera', async () => {
     return Response.json(url.startsWith('/api/places') ? { features: [], truncated: false } : []);
   }));
   renderWithQuery(<App />);
+  await screen.findByRole('region', { name: 'Karta över Trollhättan och Vänersborg' });
   const controls = screen.getByRole('group', { name: 'Kartverktyg' });
   fireEvent.click(within(controls).getByRole('button', { name: 'Zooma in' }));
   fireEvent.click(within(controls).getByRole('button', { name: 'Zooma ut' }));

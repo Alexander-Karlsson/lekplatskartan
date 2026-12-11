@@ -1,13 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useId, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { AccountLayout } from '../accounts/AccountLayout';
-import { api, ApiError, mutate } from '../accounts/api';
-import { useAuth } from '../accounts/auth';
+import { ApiError, mutate } from '../accounts/api';
 import { PhotoDialog } from '../photos/PhotoDialog';
 import { reportReasons, type ReportReason, type ReportType } from './moderationApi';
-import { useDocumentTitle } from './useDocumentTitle';
 
 const titles = { photo: 'reportPhoto', place: 'reportPlace', review: 'reportReview', user: 'reportUser' } as const;
 
@@ -34,22 +31,7 @@ export function ReportButton({ targetType, targetId, signedIn }: {
   </>;
 }
 
-export function ReportPage() {
-  const { t } = useTranslation();
-  const { user, isPending } = useAuth();
-  const contact = useQuery({ queryKey: ['report-contact'], queryFn: () => api<{ email: string }>('/api/reports/contact') });
-  const title = t('moderation.reportPage');
-  useDocumentTitle(title, '/rapportera');
-  return <AccountLayout title={title}>
-    <p>{t('moderation.reportIntro')}</p>
-    <p>{t('moderation.reportNext')}</p>
-    <h2>{t('moderation.contact')}</h2>
-    <p>{contact.data?.email ?? t('moderation.contactUnavailable')}</p>
-    {!isPending && <ReportForm signedIn={Boolean(user)} />}
-  </AccountLayout>;
-}
-
-function ReportForm({ signedIn, target, onReported }: {
+export function ReportForm({ signedIn, target, onReported }: {
   signedIn: boolean; target?: { targetType: ReportType; targetId: string }; onReported?: (reason: ReportReason) => void;
 }) {
   const { t } = useTranslation();

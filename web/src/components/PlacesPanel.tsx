@@ -24,10 +24,11 @@ interface PanelProps {
   snap?: SheetSnap;
   onSnap?: (snap: SheetSnap) => void;
   detail?: ReactNode;
+  savedPlaces?: ReactNode;
 }
 
 export function PlacesPanel({ places = [], centre, distances, municipalities, truncated, status = 'success',
-  onSelect, onClose, onLocate, onResetLocation, locationStatus, snap = 'peek', onSnap, detail }: PanelProps) {
+  onSelect, onClose, onLocate, onResetLocation, locationStatus, snap = 'peek', onSnap, detail, savedPlaces }: PanelProps) {
   const { t } = useTranslation();
   const panel = useRef<HTMLElement>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -67,9 +68,9 @@ export function PlacesPanel({ places = [], centre, distances, municipalities, tr
           </> : <>
             <div className="panel-title">
               <h2 id="places-title">{t('places')}</h2>
-              <p className="result-count" role="status">{status === 'success'
+              {!savedPlaces && <p className="result-count" role="status">{status === 'success'
                 ? t(truncated ? 'countMore' : 'count', { count: places.length })
-                : status === 'pending' ? t('loading') : ''}</p>
+                : status === 'pending' ? t('loading') : ''}</p>}
             </div>
             {onLocate && <button ref={nearby} type="button" className="button button-soft nearby-button" onClick={onLocate}
               disabled={locationStatus === 'pending'}><LocateFixed size={17} aria-hidden="true" />{t('nearMe')}</button>}
@@ -80,7 +81,8 @@ export function PlacesPanel({ places = [], centre, distances, municipalities, tr
         </p>}
         <ViewTransition default="none" update={{ default: 'none', 'place-panel': 'place-panel-fade' }}>
           <div id="places-content" ref={content} className="panel-scroll">
-            {isDetail ? <div className="panel-content place-detail">{detail}</div> :
+            {isDetail ? <div className="panel-content place-detail">{detail}</div> : savedPlaces
+              ? <div className="panel-content">{savedPlaces}</div> :
               <div className="panel-content">
                 {onResetLocation && <button type="button" className="button button-quiet" onClick={onResetLocation}>
                   <MapIcon size={16} aria-hidden="true" />{t('inView')}

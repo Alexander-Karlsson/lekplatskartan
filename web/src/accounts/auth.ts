@@ -1,6 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Kind } from '../places';
 import { api, ApiError } from './api';
+import { accountHeader, favoritesPath } from '../pwa/cache';
+import { rememberOfflineAccount } from '../pwa/offlineAccount';
 
 export interface Account {
   id: string;
@@ -39,9 +41,14 @@ export function useAuth() {
     queryKey: accountKey,
     queryFn: async ({ signal }) => {
       try {
-        return await api<Account>('/api/me', { signal });
+        const account = await api<Account>('/api/me', { signal });
+        rememberOfflineAccount(account.id);
+        return account;
       } catch (error) {
-        if (error instanceof ApiError && error.status === 401) return null;
+        if (error instanceof ApiError && error.status === 401) {
+          rememberOfflineAccount(null);
+          return null;
+        }
         throw error;
       }
     },
@@ -51,6 +58,7 @@ export function useAuth() {
   async function setUser(user: Account | null) {
     const queryUserId = query.data?.id;
     await queryClient.cancelQueries({ queryKey: accountKey });
+    rememberOfflineAccount(user?.id ?? null);
     queryClient.setQueryData(accountKey, user);
     if (!user || query.data?.id !== user.id) {
       queryClient.removeQueries({ queryKey: ['favorites'] });
@@ -75,12 +83,20 @@ export function useProviders() {
   });
 }
 
-export function useFavorites(userId: string | undefined) {
-  return useQuery({
+export function favoritesQuery(userId: string | undefined) {
+  return {
     queryKey: favoritesKey(userId),
-    queryFn: ({ signal }) => api<Favorite[]>('/api/me/favorites', { signal }),
+    queryFn: ({ signal }: { signal: AbortSignal }) => api<Favorite[]>(favoritesPath, {
+      signal,
+      headers: userId ? { [accountHeader]: userId } : undefined,
+    }),
     enabled: Boolean(userId),
     staleTime: 30_000,
     retry: false,
-  });
+    networkMode: 'offlineFirst' as const,
+  };
+}
+
+export function useFavorites(userId: string | undefined) {
+  return useQuery(favoritesQuery(userId));
 }
