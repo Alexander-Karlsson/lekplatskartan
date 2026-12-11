@@ -1,31 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { readdir, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
-
-const password = 'Lekplats!2026';
-
-async function login(page: Page, email: string) {
-  await page.getByLabel('E-postadress').fill(email);
-  await page.getByLabel('Lösenord', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Logga in', exact: true }).click();
-}
-
-async function confirmEmail(page: Page, email: string) {
-  const pickup = process.env.Email__PickupDirectory;
-  if (!pickup) throw new Error('Set Email__PickupDirectory to the pickup folder used by the API.');
-  let link: string | undefined;
-  await expect.poll(async () => {
-    for (const file of await readdir(pickup)) {
-      if (!file.endsWith('.json')) continue;
-      const mail = JSON.parse(await readFile(join(pickup, file), 'utf8')) as { email: string; link: string };
-      if (mail.email === email) link = mail.link;
-    }
-    return link;
-  }).toBeTruthy();
-  await page.goto(link!);
-  await expect(page.getByText('Din e-postadress är bekräftad.')).toBeVisible();
-}
+import { readFile } from 'node:fs/promises';
+import { expect, test } from '@playwright/test';
+import { confirmEmail, login, password, registerUser, signInAsModerator } from './accountHelpers';
 
 test('registers, saves a favorite, votes, reviews, exports data and deletes the account', async ({ page }) => {
   const email = `e2e-${randomUUID()}@example.test`;
@@ -246,9 +222,7 @@ test('completes Google OAuth and signs in again through the real application cal
 test('holds a new user’s photo privately until a moderator approves it', async ({ page, browser, baseURL }) => {
   const place = '/lekplats/vanersborg/plaskdammen-vanersborg';
   const email = `photo-${randomUUID()}@example.test`;
-  const adminEmail = process.env.Auth__AdminEmails__0;
-  if (!adminEmail) throw new Error('Set Auth__AdminEmails__0 to the email used by the E2E administrator.');
-  await registerPhotoUser(page, email, 'Fototestare');
+  await registerUser(page, email, 'Fototestare');
   await page.goto(place);
   const gallery = page.getByRole('region', { name: 'Foton', exact: true });
   await gallery.getByRole('button', { name: 'Lägg till foto' }).click();
@@ -290,9 +264,7 @@ test('holds a new user’s photo privately until a moderator approves it', async
     expect((await visitor.request.get(`/api/moderation/photos/${id}/preview`)).status()).toBe(401);
 
     const adminPage = await admin.newPage();
-    await registerPhotoUser(adminPage, adminEmail, 'Fotogranskare');
-    await adminPage.getByLabel('Kontomeny för Fotogranskare').click();
-    await adminPage.getByRole('link', { name: 'Moderering' }).click();
+    await signInAsModerator(adminPage);
     await adminPage.getByRole('link', { name: 'Foton', exact: true }).click();
     const item = adminPage.getByRole('listitem').filter({ has: adminPage.getByRole('heading', { name: 'Plaskdammen' }) });
     await expect(item.getByText('Inget ansikte upptäckt')).toBeVisible();
@@ -329,18 +301,3 @@ test('holds a new user’s photo privately until a moderator approves it', async
     await Promise.all([visitor.close(), admin.close()]);
   }
 });
-
-async function registerPhotoUser(page: Page, email: string, name: string) {
-  await page.goto('/registrera');
-  await page.getByLabel('Visningsnamn').fill(name);
-  await page.getByLabel('E-postadress').fill(email);
-  await page.getByLabel('Nytt lösenord').fill(password);
-  await page.getByLabel('Jag har fyllt 18 år').check();
-  await page.getByLabel('Jag godkänner villkoren').check();
-  await page.getByRole('button', { name: 'Skapa konto' }).click();
-  await expect(page.getByText('Öppna länken i mejlet')).toBeVisible();
-  await confirmEmail(page, email);
-  await page.goto('/logga-in');
-  await login(page, email);
-  await expect(page.getByLabel(`Kontomeny för ${name}`)).toBeVisible();
-}

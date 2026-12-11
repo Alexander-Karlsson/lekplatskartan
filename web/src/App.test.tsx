@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { PropsWithChildren, Ref } from 'react';
-import Map from 'react-map-gl/maplibre';
+import Map, { Marker } from 'react-map-gl/maplibre';
 import { useLocation } from 'react-router';
 import { expect, it, vi } from 'vitest';
 import { App } from './App';
@@ -18,6 +18,7 @@ vi.mock('react-map-gl/maplibre', async () => {
     }),
     Source: ({ children }: PropsWithChildren) => <>{children}</>,
     Layer: () => null,
+    Marker: vi.fn(({ children }: PropsWithChildren) => <div>{children}</div>),
     AttributionControl: ({ customAttribution }: { customAttribution: string[] }) => (
       <div dangerouslySetInnerHTML={{ __html: customAttribution.join(' · ') }} />
     ),
@@ -46,6 +47,55 @@ it('renders a Swedish app bar, empty places panel and visible map attribution', 
     fitBoundsOptions: { padding: expect.any(Object) },
   });
   expect(await screen.findByText('API:t är online')).toBeVisible();
+});
+
+it('uses the map pin and coordinates to add a place only after validation and duplicate confirmation', async () => {
+  const placePath = '/lekplats/vanersborg/plaskdammen-vanersborg';
+  const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === '/api/me') return Response.json({ id: 'owner', displayName: 'Platsskapare', roles: ['user'] });
+    if (url === '/api/auth/csrf') return Response.json({ token: 'test-token' });
+    if (url === '/api/places/duplicates?lat=58.3802&lon=12.32') {
+      return Response.json([{ id: 'existing', name: 'Plaskdammen', url: placePath, distance: 22 }]);
+    }
+    if (url === '/api/places' && init?.method === 'POST') return Response.json({ id: 'new', status: 'pending' }, { status: 201 });
+    if (url.startsWith('/api/places?')) return Response.json({ type: 'FeatureCollection', features: [], truncated: false });
+    return Response.json([]);
+  });
+  vi.stubGlobal('fetch', fetcher);
+  renderWithQuery(<App />);
+  await screen.findByLabelText('Kontomeny för Platsskapare');
+  fireEvent.click(screen.getByRole('button', { name: 'Lägg till plats' }));
+  expect(screen.getByRole('heading', { name: 'Välj plats på kartan' })).toHaveFocus();
+  fireEvent.click(screen.getByRole('button', { name: 'Fortsätt' }));
+  expect(screen.getByRole('alert')).toHaveTextContent('Ange latitud');
+
+  const click = vi.mocked(Map).mock.lastCall?.[0].onClick;
+  if (!click) throw new Error('Expected the map click handler');
+  const point = { lng: 12.32, lat: 58.3801, wrap: () => ({ lng: 12.32 }) };
+  await act(async () => click({ lngLat: point } as Parameters<typeof click>[0]));
+  expect(screen.getByLabelText('Latitud')).toHaveValue('58.380100');
+  expect(screen.getByLabelText('Longitud')).toHaveValue('12.320000');
+  expect(vi.mocked(Marker).mock.lastCall?.[0]).toMatchObject({ latitude: 58.3801, longitude: 12.32, draggable: true });
+
+  fireEvent.change(screen.getByLabelText('Latitud'), { target: { value: '58,3802' } });
+  expect(vi.mocked(Marker).mock.lastCall?.[0]).toMatchObject({ latitude: 58.3802, longitude: 12.32 });
+  fireEvent.click(screen.getByRole('button', { name: 'Fortsätt' }));
+  expect(await screen.findByRole('link', { name: 'Plaskdammen' })).toHaveAttribute('href', placePath);
+  const submit = screen.getByRole('button', { name: 'Skicka plats' });
+  fireEvent.click(submit);
+  expect(screen.getByText('Ange ett namn mellan 1 och 120 tecken.')).toBeVisible();
+  fireEvent.change(screen.getByLabelText('Namn'), { target: { value: '  Ängslek  ' } });
+  fireEvent.click(submit);
+  expect(screen.getByText('Bekräfta att det är en ny plats.')).toBeVisible();
+  expect(fetcher.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Det är en ny plats' }));
+  fireEvent.click(submit);
+  expect(await screen.findByText('Tack! Platsen granskas innan den visas')).toBeVisible();
+  const [, request] = fetcher.mock.calls.find(([, init]) => init?.method === 'POST')!;
+  expect(JSON.parse(String(request?.body))).toEqual({
+    name: 'Ängslek', kind: 'playground', description: '', lon: 12.32, lat: 58.3802, confirmNotDuplicate: true, tags: {},
+  });
 });
 
 it('sorts visible places by distance to the map centre and applies filter chips', async () => {

@@ -12,40 +12,91 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using NetTopologySuite.Geometries;
+using SkiaSharp;
 
 namespace Lekplatskartan.Api.Tests;
 
 public sealed partial class AccountTests
 {
     private const string DecisionReason = "Kontrollerat mot underlaget på platsen.";
-    private const string Missing = "12345678-4321-4321-4321-123456789012";
 
     [DockerTheory]
     [InlineData("GET", "/api/moderation/queue")]
     [InlineData("GET", "/api/moderation/actions")]
     [InlineData("GET", "/api/moderation/photos")]
-    [InlineData("GET", "/api/moderation/photos/" + Missing + "/preview")]
-    [InlineData("POST", "/api/moderation/photos/" + Missing + "/approve")]
-    [InlineData("POST", "/api/moderation/photos/" + Missing + "/reject")]
-    [InlineData("POST", "/api/moderation/photos/" + Missing + "/blur")]
-    [InlineData("POST", "/api/moderation/place/" + Missing + "/decision")]
-    [InlineData("POST", "/api/moderation/photo/" + Missing + "/decision")]
-    [InlineData("POST", "/api/moderation/suggestion/" + Missing + "/decision")]
-    [InlineData("POST", "/api/moderation/review/" + Missing + "/decision")]
-    [InlineData("POST", "/api/moderation/user/" + Missing + "/decision")]
-    [InlineData("POST", "/api/moderation/report/" + Missing + "/decision")]
-    public async Task Moderation_endpoints_require_roles(string method, string path)
+    [InlineData("GET", "/api/moderation/photos/{id}/preview")]
+    [InlineData("POST", "/api/moderation/photos/{id}/approve")]
+    [InlineData("POST", "/api/moderation/photos/{id}/reject")]
+    [InlineData("POST", "/api/moderation/photos/{id}/blur")]
+    [InlineData("POST", "/api/moderation/place/{id}/decision", "approve")]
+    [InlineData("POST", "/api/moderation/photo/{id}/decision", "approve")]
+    [InlineData("POST", "/api/moderation/suggestion/{id}/decision", "approve")]
+    [InlineData("POST", "/api/moderation/review/{id}/decision", "hide")]
+    [InlineData("POST", "/api/moderation/user/{id}/decision", "ban")]
+    [InlineData("POST", "/api/moderation/report/{id}/decision", "dismiss")]
+    public async Task Moderation_endpoints_require_roles(string method, string path, string? decision = null)
     {
-        await using var app = await Start();
+        using var root = new PhotoRoot();
+        await using var app = await StartPhotos(root, new FaceStub([new SKRect(36, 12, 92, 82)]),
+            builder => builder.UseSetting("RateLimits:AuthPerMinute", "100"));
         using var visitor = Client(app);
         using var member = Client(app);
-        await RegisterAndLogin(member, app, Email());
-        foreach (var (client, expected) in new[] { (visitor, HttpStatusCode.Unauthorized), (member, HttpStatusCode.Forbidden) })
+        using var moderator = Client(app);
+        var memberId = await RegisterAndLogin(member, app, Email());
+        await CommunityModerator(moderator, app);
+        if (path.Contains("{id}", StringComparison.Ordinal))
         {
-            using var request = new HttpRequestMessage(new HttpMethod(method), path);
-            if (method == "POST") request.Content = JsonContent.Create(new { decision = "approve", reason = DecisionReason });
-            using var response = await client.SendAsync(request, Ct);
+            var id = await ModerationTarget(app, member, memberId, path.Split('/')[3]);
+            path = path.Replace("{id}", id.ToString(), StringComparison.Ordinal);
+        }
+
+        foreach (var (client, expected) in new[]
+        {
+            (visitor, HttpStatusCode.Unauthorized),
+            (member, HttpStatusCode.Forbidden),
+            (moderator, method == "POST" ? HttpStatusCode.NoContent : HttpStatusCode.OK)
+        })
+        {
+            using var response = method == "POST"
+                ? await Mutate(client, HttpMethod.Post, path, new { decision, reason = DecisionReason, durationDays = 7 })
+                : await client.GetAsync(path, Ct);
             Assert.Equal(expected, response.StatusCode);
+        }
+    }
+
+    private static async Task<Guid> ModerationTarget(WebApplicationFactory<Program> app, HttpClient member, Guid memberId, string type)
+    {
+        if (type == "user") return memberId;
+
+        const double lat = 59.72;
+        const double lon = 16.8;
+        var place = await CommunityPlace(app, lat, lon);
+        switch (type)
+        {
+            case "photo" or "photos":
+                var (_, photo) = await SubmitPhoto(member, place, PhotoImageTests.Picture());
+                await ProcessPhoto(app, photo);
+                return photo;
+            case "place":
+                return (await PostCommunity(member, "/api/places", new { name = "Testplats", kind = "playground", lat = lat + .001, lon }))
+                    .GetProperty("id").GetGuid();
+            case "review":
+                return (await PostCommunity(member, $"/api/places/{place}/reviews", new { rating = 4, text = "Bra gungor." }))
+                    .GetProperty("id").GetGuid();
+            case "suggestion":
+                return (await PostCommunity(member, $"/api/places/{place}/suggestions", new { kind = "closed" }))
+                    .GetProperty("id").GetGuid();
+            case "report":
+                using (var response = await Mutate(member, HttpMethod.Post, "/api/reports",
+                    new { targetType = "place", targetId = place, reason = "felaktig_info" }))
+                    Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+                await using (var scope = app.Services.CreateAsyncScope())
+                {
+                    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                    return (await db.Reports.SingleAsync(r => r.TargetId == place, Ct)).Id;
+                }
+            default:
+                throw new ArgumentOutOfRangeException(nameof(type), type, null);
         }
     }
 
@@ -99,7 +150,7 @@ public sealed partial class AccountTests
         var path = $"/api/moderation/place/{id}/decision";
         using (var noToken = await moderator.PostAsJsonAsync(path, new { decision = "approve", reason = DecisionReason }, Ct))
             Assert.Equal(HttpStatusCode.BadRequest, noToken.StatusCode);
-        using (var noReason = await Mutate(moderator, HttpMethod.Post, path, new { decision = "approve", reason = "kort" }))
+        using (var noReason = await Mutate(moderator, HttpMethod.Post, path, new { decision = "approve" }))
             Assert.Equal(HttpStatusCode.BadRequest, noReason.StatusCode);
         await DecideCommunity(moderator, "place", id, "approve");
 
@@ -109,6 +160,7 @@ public sealed partial class AccountTests
         Assert.Equal("user-contrib", place.GetProperty("sourceLicense").GetString());
         Assert.Empty(place.GetProperty("facts").EnumerateArray());
         Assert.Equal(id, Assert.Single((await Get(anonymous, "/api/places/search?q=Tillagd%20testlekplats")).EnumerateArray()).GetProperty("id").GetGuid());
+        Assert.Contains($"plats-{id:N}", await anonymous.GetStringAsync("/sitemap.xml", Ct));
         var audit = await Get(moderator, "/api/moderation/actions?page=1");
         var entry = Assert.Single(audit.GetProperty("items").EnumerateArray(), a => a.GetProperty("targetId").GetGuid() == id);
         Assert.Equal(actor, entry.GetProperty("actorId").GetGuid());
@@ -133,8 +185,9 @@ public sealed partial class AccountTests
             var id = await RegisterAndLogin(client, app, Email());
             await TrustForModeration(app, id, place);
         }
-        var published = await PostCommunity(first, "/api/places", new { name = "Betrodd plats", kind = "splash_pad", lat = 55.82, lon = 14.3 });
+        var published = await PostCommunity(first, "/api/places", new { name = "Betrodd plats", kind = "splash_pad", lat = 55.800361, lon = 14.31 });
         Assert.Equal("active", published.GetProperty("status").GetString());
+        Assert.Empty(published.GetProperty("duplicates").EnumerateArray());
         var path = $"/api/places/{place}/suggestions";
         var original = new { kind = "name", payload = new { name = "  Ängslek  " } };
         Assert.Equal("pending", (await PostCommunity(first, path, original)).GetProperty("status").GetString());
@@ -259,6 +312,14 @@ public sealed partial class AccountTests
             Assert.Equal(HttpStatusCode.NoContent, read.StatusCode);
         Assert.Equal(0, (await Get(owner, "/api/me/notifications")).GetProperty("unread").GetInt32());
 
+        var mailBeforeDecision = mail.ModerationMail.Count;
+        using (var noReason = await Mutate(moderator, HttpMethod.Post, $"/api/moderation/review/{id}/decision", new { decision = "hide" }))
+            Assert.Equal(HttpStatusCode.BadRequest, noReason.StatusCode);
+        Assert.Equal(mailBeforeDecision, mail.ModerationMail.Count);
+        var pendingReviews = await Get(moderator, "/api/moderation/queue?type=review&status=open");
+        var pending = Assert.Single(pendingReviews.GetProperty("items").EnumerateArray(), row => row.GetProperty("id").GetGuid() == id);
+        Assert.Equal(3, pending.GetProperty("reportCount").GetInt32());
+
         mail.FailModerationMail = true;
         await DecideCommunity(moderator, "review", id, "hide", statement: "Recensionen innehöll reklam.");
         Assert.Contains(mail.ModerationMail, m => m.Email == ownerEmail && m.Body.Contains("Recensionen innehöll reklam.", StringComparison.Ordinal));
@@ -312,9 +373,16 @@ public sealed partial class AccountTests
             Assert.Equal(HttpStatusCode.Forbidden, blocked.StatusCode);
 
         var export = await Get(owner, "/api/me/export");
-        foreach (var key in new[] { "submissions", "suggestions", "reports", "notifications" })
-            Assert.Single(export.GetProperty(key).EnumerateArray());
-        var reportId = export.GetProperty("reports")[0].GetProperty("id").GetGuid();
+        var submission = Assert.Single(export.GetProperty("submissions").EnumerateArray());
+        Assert.Equal(created, submission.GetProperty("placeId").GetGuid());
+        Assert.Equal(newPlace.name, submission.GetProperty("payload").GetProperty("name").GetString());
+        Assert.Equal(suggestion, Assert.Single(export.GetProperty("suggestions").EnumerateArray()).GetProperty("id").GetGuid());
+        var exportedReport = Assert.Single(export.GetProperty("reports").EnumerateArray());
+        Assert.Equal(place, exportedReport.GetProperty("targetId").GetGuid());
+        Assert.Equal("Min personliga uppgift.", exportedReport.GetProperty("text").GetString());
+        var reportId = exportedReport.GetProperty("id").GetGuid();
+        var notification = Assert.Single(export.GetProperty("notifications").EnumerateArray());
+        Assert.Contains(DecisionReason, notification.GetProperty("body").GetString());
         using var delete = await Mutate(owner, HttpMethod.Delete, "/api/me", new { password = Password });
         Assert.Equal(HttpStatusCode.NoContent, delete.StatusCode);
 
