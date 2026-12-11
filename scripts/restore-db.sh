@@ -21,9 +21,7 @@ for tool in python3 psql pg_restore; do
 done
 target_database=$(db TARGET_DATABASE_URL)
 if ! $force; then
-    production_database=$(db BACKUP_DATABASE_URL)
-    [[ $target_database != "$production_database" ]] ||
-        die 'Restore target database name must differ from production. Use --force-production only for intentional recovery.'
+    db TARGET_DATABASE_URL --check-restore-target
 fi
 configure_archive
 

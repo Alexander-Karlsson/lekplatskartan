@@ -16,7 +16,7 @@ while (($#)); do
 done
 
 require_command python3
-db BACKUP_DATABASE_URL >/dev/null
+db BACKUP_DATABASE_URL --check-backup-source
 configure_archive
 retention_days=${BACKUP_RETENTION_DAYS:-30}
 [[ $retention_days =~ ^[1-9][0-9]{0,3}$ ]] || die 'BACKUP_RETENTION_DAYS must be between 1 and 9999.'
@@ -32,8 +32,10 @@ server_version=$(db BACKUP_DATABASE_URL psql -X -w -At -c 'SHOW server_version_n
 [[ $server_version =~ ^[0-9]+$ ]] || die 'Could not determine the PostgreSQL server major version.'
 server_major=$((server_version / 10000))
 client_version=$(pg_dump --version)
-[[ $client_version == "pg_dump (PostgreSQL) $server_major."* ]] ||
-    die "Use pg_dump from PostgreSQL major version $server_major."
+[[ $client_version =~ ^pg_dump\ \(PostgreSQL\)\ ([0-9]+)(\.|$) ]] || die 'Could not determine the pg_dump major version.'
+client_major=${BASH_REMATCH[1]}
+((client_major >= server_major)) ||
+    die "pg_dump major version $client_major is older than server major version $server_major. Install PostgreSQL client $server_major or newer."
 
 umask 077
 temp_dir=$(mktemp -d "${TMPDIR:-/tmp}/lekplatskartan-backup.XXXXXXXX")

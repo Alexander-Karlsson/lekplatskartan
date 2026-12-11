@@ -13,6 +13,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using Npgsql;
 
 namespace Lekplatskartan.Api.Tests;
 
@@ -20,6 +21,8 @@ public sealed class ProductionTests
 {
     private const string Host = "lekplatskartan.fly.dev";
     private const string Origin = "https://" + Host;
+    private static readonly Lazy<string> Certificate = new(() =>
+        DataProtectionCertificateTests.CreatePfx(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1)));
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -29,10 +32,10 @@ public sealed class ProductionTests
         Assert.True(result.Failed);
         foreach (var key in new[]
         {
-            "ConnectionStrings:Default", "Storage:Provider", "Storage:S3:ServiceUrl", "Storage:S3:AccessKey",
+            "DATABASE_URL", "Storage:Provider", "Storage:S3:ServiceUrl", "Storage:S3:AccessKey",
             "Storage:S3:SecretKey", "Storage:QuarantineBucket", "Storage:PublicBucket", "Site:BaseUrl",
             "Authentication:Google:ClientId", "Authentication:Google:ClientSecret", "Email:Smtp:Host",
-            "Email:Smtp:From", "Email:Smtp:User", "Email:Smtp:Password"
+            "Email:Smtp:From", "Email:Smtp:User", "Email:Smtp:Password", "DataProtection:CertificatePfxBase64"
         })
         {
             Assert.Contains(result.Failures, message => message.StartsWith(key, StringComparison.Ordinal));
@@ -166,7 +169,8 @@ public sealed class ProductionTests
             .UseSetting("Storage:Provider", "S3").UseSetting("Storage:S3:UploadUrl", "http://invalid.example.test"));
         var error = Assert.Throws<OptionsValidationException>(() => app.CreateClient());
         Assert.Contains(error.Failures, failure => failure.StartsWith("Storage:S3:UploadUrl", StringComparison.Ordinal));
-        Assert.Contains(error.Failures, failure => failure.StartsWith("ConnectionStrings:Default", StringComparison.Ordinal));
+        Assert.Contains(error.Failures, failure => failure.StartsWith("DATABASE_URL", StringComparison.Ordinal));
+        Assert.Contains(error.Failures, failure => failure.StartsWith("DataProtection:CertificatePfxBase64", StringComparison.Ordinal));
     }
 
     [DockerFact]
@@ -175,7 +179,14 @@ public sealed class ProductionTests
         await using var postgres = new PostgisFixture();
         var connection = await postgres.StartAsync(Ct);
         var config = FlyConfig();
-        config["ConnectionStrings:Default"] = connection;
+        var dbSettings = new NpgsqlConnectionStringBuilder(connection);
+        var user = Uri.EscapeDataString(dbSettings.Username!);
+        var password = Uri.EscapeDataString(dbSettings.Password!);
+        var database = Uri.EscapeDataString(dbSettings.Database!);
+        var localUrl = $"postgresql://{user}:{password}@{dbSettings.Host}:{dbSettings.Port}/{database}?sslmode=disable";
+        config["ConnectionStrings:Default"] = null;
+        config["DATABASE_URL"] = localUrl;
+        config["DATABASE_URL_DIRECT"] = localUrl;
         config["Database:MigrateOnStartup"] = "true";
         config["Photos:RunJobs"] = "false";
         config["Aggregation:IntervalMinutes"] = "0";
@@ -208,6 +219,12 @@ public sealed class ProductionTests
         await using var second = secondFactory.WithWebHostBuilder(builder => ConfigureProduction(builder, config));
         var secondProtector = second.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector("production-test");
         var encrypted = secondProtector.Protect("example-token");
+        using (var scope = second.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var key = Assert.Single(await db.DataProtectionKeys.ToListAsync(Ct));
+            Assert.Contains("EncryptedData", key.Xml);
+        }
         await using var restartedFactory = new WebApplicationFactory<Program>();
         await using var restarted = restartedFactory.WithWebHostBuilder(builder => ConfigureProduction(builder, config));
         var restartedProtector = restarted.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector("production-test");
@@ -237,12 +254,15 @@ public sealed class ProductionTests
         using var host = new HostBuilder().UseEnvironment(environment).Build();
         var options = new ProductionOptions();
         options.Read(config);
-        return new ProductionOptionsValidator(host.Services.GetRequiredService<IHostEnvironment>()).Validate(null, options);
+        using var certificates = new DataProtectionCertificates(config, required: environment == "Production");
+        return new ProductionOptionsValidator(host.Services.GetRequiredService<IHostEnvironment>(), certificates).Validate(null, options);
     }
 
     private static ConfigurationManager FlyConfig() => new()
     {
         ["ConnectionStrings:Default"] = "Host=db.example.test;Database=app;Username=example-user",
+        ["DataProtection:CertificatePfxBase64"] = Certificate.Value,
+        ["DataProtection:CertificatePassword"] = DataProtectionCertificateTests.TestPassword,
         ["Storage:Provider"] = "S3",
         ["AWS_ENDPOINT_URL_S3"] = "https://t3.storage.dev",
         ["AWS_ACCESS_KEY_ID"] = "example-access-key",

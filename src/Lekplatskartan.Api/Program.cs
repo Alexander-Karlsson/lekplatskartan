@@ -24,20 +24,34 @@ if (production)
     });
 }
 
-builder.Services.AddDbContext<AppDbContext>((services, options) =>
-    options.UseNpgsql(services.GetRequiredService<IConfiguration>().GetConnectionString("Default")
-        ?? throw new InvalidOperationException("ConnectionStrings:Default is required."),
-        postgres => postgres.UseNetTopologySuite()));
-
 if (migrateOnly)
 {
     await using var release = builder.Build();
     return await DatabaseMigration.RunReleaseAsync(release.Services);
 }
 
-if (!production && builder.Configuration.GetConnectionString("Default") is null)
+builder.Services.AddDbContext<AppDbContext>((services, options) =>
 {
-    throw new InvalidOperationException("ConnectionStrings:Default is required.");
+    var config = services.GetRequiredService<IConfiguration>();
+    var connection = DatabaseConnection.Read(config) ??
+        throw new InvalidOperationException(DatabaseConnection.ValidationMessage(DatabaseConnection.Setting(config, migrateOnly: false)));
+    options.UseNpgsql(connection, postgres => postgres.UseNetTopologySuite());
+});
+
+if (!production && DatabaseConnection.Read(builder.Configuration) is null)
+{
+    throw new InvalidOperationException(DatabaseConnection.ValidationMessage(DatabaseConnection.Setting(builder.Configuration, migrateOnly: false)));
+}
+using var certificates = new DataProtectionCertificates(builder.Configuration, required: production);
+builder.Services.AddSingleton(certificates);
+if (production || certificates.Current is not null)
+{
+    var protection = builder.Services.AddDataProtection();
+    if (production)
+    {
+        protection.SetApplicationName("Lekplatskartan").PersistKeysToDbContext<AppDbContext>();
+    }
+    certificates.Configure(protection);
 }
 var migrateOnStartup = production ? false : builder.Configuration.GetValue<bool?>("Database:MigrateOnStartup");
 if (production)
@@ -46,9 +60,8 @@ if (production)
     builder.Services.AddOptions<ProductionOptions>()
         .Configure<IConfiguration>((options, config) => options.Read(config))
         .ValidateOnStart();
-    builder.Services.AddDataProtection().SetApplicationName("Lekplatskartan").PersistKeysToDbContext<AppDbContext>();
 }
-builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("postgres", tags: ["ready"]);
+builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("postgres", tags: ["ready"], timeout: TimeSpan.FromSeconds(15));
 builder.Services.AddOpenApi();
 builder.Services.AddResponseCompression(options =>
 {
@@ -78,6 +91,18 @@ if (production)
 {
     // Validate before middleware setup reads storage URLs for CSP.
     _ = app.Services.GetRequiredService<IOptions<ProductionOptions>>().Value;
+    if (!ProductionOptions.Present(app.Configuration[DatabaseConnection.DirectUrl]))
+    {
+        app.Logger.LogWarning("DATABASE_URL_DIRECT is missing. Configure a direct PostgreSQL connection before running release migrations.");
+    }
+}
+else if (certificates.Errors.Count > 0)
+{
+    throw new OptionsValidationException("DataProtection", typeof(DataProtectionCertificates), certificates.Errors);
+}
+foreach (var warning in certificates.Warnings)
+{
+    app.Logger.LogWarning("{CertificateWarning}", warning);
 }
 
 if (migrateOnStartup is true)

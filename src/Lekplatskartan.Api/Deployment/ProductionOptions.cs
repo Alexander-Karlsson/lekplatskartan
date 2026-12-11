@@ -2,13 +2,13 @@ using System.Globalization;
 using System.Net.Mail;
 using Lekplatskartan.Api.Photos;
 using Microsoft.Extensions.Options;
-using Npgsql;
 
 namespace Lekplatskartan.Api.Deployment;
 
 internal sealed class ProductionOptions
 {
-    public string? ConnectionString { get; set; }
+    public string DatabaseSetting { get; private set; } = null!;
+    public bool DatabaseValid { get; private set; }
     public string? StorageProvider { get; set; }
     public S3StorageOptions S3 { get; set; } = null!;
     public string? MediaBaseUrl { get; set; }
@@ -24,7 +24,8 @@ internal sealed class ProductionOptions
 
     public void Read(IConfiguration config)
     {
-        ConnectionString = config.GetConnectionString("Default");
+        DatabaseSetting = DatabaseConnection.Setting(config, migrateOnly: false);
+        DatabaseValid = DatabaseConnection.Read(config) is not null;
         StorageProvider = config["Storage:Provider"];
         S3 = new(config);
         MediaBaseUrl = config["Media:BaseUrl"] ?? "/media";
@@ -40,28 +41,11 @@ internal sealed class ProductionOptions
         SmtpPassword = smtp["Password"];
     }
 
-    public static bool ValidDatabase(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return false;
-        }
-        try
-        {
-            var connection = new NpgsqlConnectionStringBuilder(value);
-            return Present(connection.Host) && Present(connection.Database) && Present(connection.Username) &&
-                connection.Port is > 0 and <= 65535;
-        }
-        catch (Exception error) when (error is ArgumentException or FormatException or OverflowException)
-        {
-            return false;
-        }
-    }
-
     internal static bool Present(string? value) => !string.IsNullOrWhiteSpace(value);
 }
 
-internal sealed class ProductionOptionsValidator(IHostEnvironment environment) : IValidateOptions<ProductionOptions>
+internal sealed class ProductionOptionsValidator(IHostEnvironment environment, DataProtectionCertificates certificates)
+    : IValidateOptions<ProductionOptions>
 {
     public ValidateOptionsResult Validate(string? name, ProductionOptions options)
     {
@@ -70,7 +54,7 @@ internal sealed class ProductionOptionsValidator(IHostEnvironment environment) :
             return ValidateOptionsResult.Skip;
         }
 
-        var errors = new List<string>();
+        var errors = new List<string>(certificates.Errors);
         void Check(bool valid, string message)
         {
             if (!valid)
@@ -79,8 +63,7 @@ internal sealed class ProductionOptionsValidator(IHostEnvironment environment) :
             }
         }
 
-        Check(ProductionOptions.ValidDatabase(options.ConnectionString),
-            "ConnectionStrings:Default must be an Npgsql connection string with Host, Database and Username (also used for data-protection keys).");
+        Check(options.DatabaseValid, DatabaseConnection.ValidationMessage(options.DatabaseSetting));
         Check(options.StorageProvider == "S3", "Storage:Provider must be S3.");
         var s3 = options.S3;
         Check(HttpsUrl(s3.ServiceUrl, originOnly: true), "Storage:S3:ServiceUrl (or AWS_ENDPOINT_URL_S3) must be an HTTPS origin.");

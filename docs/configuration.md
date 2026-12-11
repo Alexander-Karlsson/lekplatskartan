@@ -2,7 +2,7 @@
 
 The Fly app and public origin are `lekplatskartan` and `https://lekplatskartan.fly.dev`. Put non-secret app settings in `fly.toml` under `[env]` and credentials in Fly app secrets. ASP.NET maps `__` to a configuration section separator. Array indexes start at `__0`.
 
-Production validates Postgres, photo storage, Google, SMTP and the public origin at startup. Validation reports the setting names together. The release command only needs the database connection. Development and E2E use their existing local settings.
+Production validates Postgres, the data-protection certificates, photo storage, Google, SMTP and the public origin at startup. Validation reports the setting names together. The release command only needs the database connection. Development and E2E use their existing local settings.
 
 ## App settings
 
@@ -41,22 +41,41 @@ Production logs go to `fly logs` as JSON with UTC timestamps. Keep connection st
 
 | Environment variable | Required? | Example or default | Where to set it |
 |---|---|---|---|
-| `ConnectionStrings__Default` | Yes | `Host=<direct-mpg-host>;Port=5432;Database=<db>;Username=<user>;Password=<password>;SSL Mode=Require` | Fly app secret, or operator environment for Importer |
-| `DATABASE_URL` | Fly attachment metadata | `postgresql://<user>:<password>@<host>:5432/<db>` | Set by `fly mpg attach` |
+| `DATABASE_URL` | Yes unless the explicit override is set | Pooled Neon PostgreSQL URI, with `-pooler` in the endpoint hostname | Fly app secret |
+| `DATABASE_URL_DIRECT` | Required for production release setup | Direct Neon PostgreSQL URI for the same database, with the `-pooler` suffix removed from the endpoint name | Fly app secret |
+| `ConnectionStrings__Default` | Optional runtime override | Npgsql connection string | Environment or Fly app secret |
 | `Database__MigrateOnStartup` | Local only | Leave unset for the Development migration service, or use `true` for blocking migrations such as in Compose | Local environment |
+| `DataProtection__CertificatePfxBase64`, `DataProtection__CertificatePassword` | Yes in Production | Base64 PKCS#12 (PFX) with an RSA private key and its password | Fly app secrets |
+| `DataProtection__PreviousCertificatePfxBase64`, `DataProtection__PreviousCertificatePassword` | Optional pair for rotation | Previous base64 PFX and password | Fly app secrets |
 
-Fly's attachment writes a Postgres URI to `DATABASE_URL`. Convert the dashboard's **direct** connection to Npgsql's semicolon-delimited form and set `ConnectionStrings__Default`. Copy the direct host and port, URL-decode the username, password and database name, and quote connection string values if they contain semicolons or quotes. Use the same database for the app and the release migration. The direct connection supports the session behavior needed by migrations. Keep the database on Fly's private network. [Managed Postgres connections](https://docs.fly.io/mpg/create-and-connect)
+Create a Neon Free project in **AWS Europe (Frankfurt), `eu-central-1`**, using PostgreSQL **17**. In the Neon **Connect** dialog, copy both connection variants for the same database. Enable connection pooling for `DATABASE_URL`. Disable it for `DATABASE_URL_DIRECT`. For example, `ep-example-pooler.eu-central-1.aws.neon.tech` becomes `ep-example.eu-central-1.aws.neon.tech`. The app accepts either `postgresql://` or `postgres://`, decodes credentials and database names, and supports `sslmode` and `channel_binding`. SSL defaults to `require`. Duplicate and unsupported query options fail validation. An explicit `ConnectionStrings__Default` takes precedence for normal traffic. [Neon regions](https://neon.com/docs/introduction/regions) · [Neon connection pooling](https://neon.com/docs/connect/connection-pooling)
 
-`dotnet Lekplatskartan.Api.dll --migrate` applies pending EF migrations and exits. Fly runs it on a temporary release Machine before switching the app image. A nonzero exit blocks deployment. Enable PostGIS support when provisioning the cluster and verify the extension in the app database. The initial migration also declares PostGIS and creates it when permitted. Production app startup leaves migrations to the release command.
+`dotnet Lekplatskartan.Api.dll --migrate` applies pending EF migrations and exits. Fly runs it on a temporary release Machine before switching the app image. The release command selects `DATABASE_URL_DIRECT` first and fails if a configured direct URL is invalid. If the setting is absent, it logs a warning and tries `ConnectionStrings__Default`, then `DATABASE_URL` according to runtime precedence. Regular production startup warns when the direct URL is missing. A nonzero release exit blocks deployment. The initial migration generates `CREATE EXTENSION IF NOT EXISTS postgis`. Use a role allowed to enable the extension, such as the default Neon project owner. Verify with `SELECT postgis_full_version();`. [Neon PostGIS](https://neon.com/docs/extensions/postgis) · [Neon database roles](https://neon.com/docs/manage/roles)
 
-The release migration adds `data_protection_keys`. Production uses that table and a stable application name, `Lekplatskartan`, to keep cookies and protected tokens valid across deploys. The app uses the same connection string and needs read/write access to the table. The ready check verifies it can read the table. Fly encrypts the database storage. The application stores the key XML without a separate wrapping certificate, so protect database access and logical dumps as credentials. [ASP.NET Core key storage](https://learn.microsoft.com/aspnet/core/security/data-protection/implementation/key-storage-providers)
+Neon's PgBouncer uses transaction pooling. Photo claims and deletion jobs hold their `FOR UPDATE SKIP LOCKED` locks through the transaction that updates them. Aggregation and moderation use transaction-scoped work, including transaction advisory locks where needed. Identity and data-protection key storage use ordinary EF queries and writes. The runtime has no dependency on session settings, SQL `PREPARE`, temp tables, or `LISTEN/NOTIFY`.
+
+The pooled URI keeps up to ten Npgsql connections per Machine to reuse TLS connections to PgBouncer. It sets `No Reset On Close=true`, `Multiplexing=false`, and `Max Auto Prepare=0`. It enables TCP keepalive and leaves SQL keepalive off so probe queries do not wake Neon. Connect and command timeouts are 30 seconds. Readiness has a 15-second database timeout and Fly repeats the probe. EF-wide retries are disabled because replay would require handling explicit transactions, ambiguous commits, and external photo and email operations safely. The photo worker and aggregation job already retry on later polls. [Npgsql connection options](https://www.npgsql.org/doc/connection-string-parameters) · [EF Core connection resiliency](https://learn.microsoft.com/ef/core/miscellaneous/connection-resiliency)
+
+The Free plan currently includes **1 GB of storage** and **100 CU-hours/month** per project. Compute suspends after five minutes without database activity. Allow roughly a second or two for it to wake on the first request after a long idle period, plus the Fly Machine start. Health probes and background queries can keep the database active while the Machine is up. At 1–3 KiB per place for rows, source facts and indexes, 21,000 places would take roughly 20–65 MiB before municipality geometries and community data. Measure the actual size after import with `SELECT pg_size_pretty(pg_database_size(current_database()));` and check Neon usage. Free instant restore is limited to six hours or 1 GB of changes, whichever comes first. Keep daily logical backups for longer recovery. [Neon pricing](https://neon.com/pricing) · [Neon scale to zero](https://neon.com/docs/introduction/scale-to-zero)
+
+### Data-protection certificate
+
+Production stores its key ring in `data_protection_keys` using the stable application name `Lekplatskartan`. The current RSA certificate wraps newly generated key XML before it is written. The app needs read and write access to this table, and readiness checks that it can read it. Startup requires a loadable current certificate with its private key and a valid date range, and warns in its last 30 days. Development and E2E keep their default key storage and use certificate protection only when configured. Treat logical dumps as private production data. [ASP.NET Core key encryption](https://learn.microsoft.com/aspnet/core/security/data-protection/implementation/key-encryption-at-rest)
+
+Generate the certificate using OpenSSL 3 in a private directory outside the checkout. The script creates the two named files with mode `600` and prints no secret values.
+
+```bash
+scripts/generate-dataprotection-cert.sh /path/to/private/current.pfx.b64 /path/to/private/current.password
+```
+
+For rotation, stage the old PFX and password in the two `DataProtection__PreviousCertificate*` secrets and stage the new pair in the current secrets. Apply all four together on the next deployment and verify a pre-rotation session on the new Machine. New key rows use the current certificate. Existing rows retain their original protection, and an expired previous certificate can still decrypt its rows. Keep both pairs separately from database backups and retain historical pairs as long as a live key ring or a retained backup needs them. Before another rotation, verify that the one previous-certificate slot can cover the remaining keys needed for live sessions and that archived certificates are available for restore drills.
 
 ## Photo storage
 
 | Environment variable | Required? | Example or default | Where to set it |
 |---|---|---|---|
 | `Storage__Provider` | Yes | `S3` on Fly; `FileSystem` is the local default | Fly env |
-| `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `BUCKET_NAME` | Tigris default | `https://t3.storage.dev`, `<access-key>`, `<secret-key>`, `<private-bucket>` | Fly app secrets provisioned by `fly storage create` |
+| `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `BUCKET_NAME` | Tigris default | `https://t3.storage.dev`, `<access-key>`, `<secret-key>`, `<private-bucket>` | Fly app secrets |
 | `Storage__S3__ServiceUrl` | Required without the Fly endpoint | `https://<account-id>.r2.cloudflarestorage.com` | Fly env or app secret |
 | `Storage__S3__AccessKey`, `Storage__S3__SecretKey` | Required without the Fly keys | `<s3-access-key>`, `<s3-secret-key>` | Fly app secrets |
 | `Storage__QuarantineBucket`, `Storage__PublicBucket` | Required for a two-bucket setup | `<private-upload-bucket>`, `<published-photo-bucket>` | Fly env or app secrets |
@@ -71,7 +90,14 @@ The release migration adds `data_protection_keys`. Production uses that table an
 | `Photos__ModelPath` | Optional | Defaults to `/app/models/face_detection_yunet_2023mar.onnx` in the image | Fly env |
 | `Aggregation__IntervalMinutes` | Optional | `10`; use `0` to disable periodic refresh in a process | Fly env / process command |
 
-**Tigris.** Run `fly storage create --app lekplatskartan` and keep the bucket private. The app uses all four Fly-provisioned settings without manual mapping. In this layout originals and review images stay private and approved variants use the `published/` prefix. The API serves approved variants through `/media`. Explicit `Storage__S3__*` values take precedence over Fly fallbacks. [Fly Tigris provisioning](https://fly.io/object-storage/)
+**Tigris.** Photos may show children. Restrict photo storage to the EU as part of the project's GDPR data-residency setup. In the Tigris dashboard for the Fly organization, create a private bucket with **Data Location** set to **EUR**. The Tigris CLI equivalent is below. `eur` stores objects in Amsterdam and Frankfurt. The installed Fly CLI exposes no data location setting in `fly storage create` or `fly storage update`. [Fly Tigris dashboard](https://fly.io/docs/tigris/) · [Tigris bucket locations](https://www.tigrisdata.com/docs/buckets/locations/)
+
+```bash
+tigris buckets create '<private-photo-bucket>' --access private --locations eur
+tigris buckets get '<private-photo-bucket>'
+```
+
+Before accepting uploads, verify EU-only placement and private access in the Tigris dashboard or CLI output. For an empty existing bucket, `tigris buckets set-locations '<private-photo-bucket>' --locations eur` applies to subsequent writes. Migrate or rewrite any pre-existing objects into verified EU storage and remove the old copies if the bucket previously held uploads. Create an access key scoped to the bucket with the Editor role, then stage the four storage secrets below. Originals and review images stay private. Approved variants use the `published/` prefix and are served through `/media`. Explicit `Storage__S3__*` values take precedence over the Fly fallbacks. [Tigris location updates](https://www.tigrisdata.com/docs/cli/buckets/set-locations/) · [Tigris access keys](https://www.tigrisdata.com/docs/cli/access-keys/create/)
 
 **R2 or another S3-compatible service.** Configure the provider's S3 API origin, credentials and two distinct buckets. Keep the quarantine bucket private. With `Media__BaseUrl=/media`, the published bucket can also stay private. For a CDN, expose only the separate bucket of approved variants and use its HTTPS URL as `Media__BaseUrl`. The presigned PUT uses the S3 API origin even when published images use a CDN. [R2 presigned URLs](https://developers.cloudflare.com/r2/api/s3/presigned-urls/)
 
@@ -92,11 +118,18 @@ The browser sends `Content-Type` and `If-None-Match: *`. The signed request also
 
 ## Set Fly secrets
 
-For Tigris, the bucket provisioning command has already set the storage secrets. Replace the placeholders using a private operator terminal before staging the rest:
+Replace the placeholders using a private operator terminal. Copy the two database URIs from Neon and use the contents of the two certificate files for their respective values.
 
 ```bash
 fly secrets set --stage --app lekplatskartan \
-  'ConnectionStrings__Default=Host=<direct-mpg-host>;Port=5432;Database=<db>;Username=<user>;Password=<password>;SSL Mode=Require' \
+  'DATABASE_URL=postgresql://<user>:<encoded-password>@<endpoint>-pooler.eu-central-1.aws.neon.tech/<db>?sslmode=require&channel_binding=require' \
+  'DATABASE_URL_DIRECT=postgresql://<user>:<encoded-password>@<endpoint>.eu-central-1.aws.neon.tech/<db>?sslmode=require&channel_binding=require' \
+  'DataProtection__CertificatePfxBase64=<base64-pfx>' \
+  'DataProtection__CertificatePassword=<pfx-password>' \
+  'AWS_ENDPOINT_URL_S3=https://t3.storage.dev' \
+  'AWS_ACCESS_KEY_ID=<photo-bucket-access-key>' \
+  'AWS_SECRET_ACCESS_KEY=<photo-bucket-secret-key>' \
+  'BUCKET_NAME=<private-photo-bucket>' \
   'Authentication__Google__ClientId=<google-client-id>' \
   'Authentication__Google__ClientSecret=<google-client-secret>' \
   'Email__Smtp__Host=smtp.example.test' \
@@ -106,7 +139,7 @@ fly secrets set --stage --app lekplatskartan \
   'Auth__AdminEmails__0=admin@example.test'
 ```
 
-For R2, stage these additional storage settings:
+For R2, use these storage settings in place of the four Tigris settings above.
 
 ```bash
 fly secrets set --stage --app lekplatskartan \
@@ -126,23 +159,23 @@ Keep actual values out of shell history, screenshots and issues. Staged secrets 
 | `FLY_API_TOKEN` | Enables deployment | `<app-deploy-token>` from `fly tokens create deploy --app lekplatskartan` | GitHub `production` secret |
 | `FLY_APP` | Optional override | `lekplatskartan`; defaults to the app in `fly.toml` | GitHub repository variable |
 | `BACKUPS_ENABLED` | Required for scheduled backups | `true`; unset skips | GitHub repository variable |
-| `BACKUP_MPG_CLUSTER_ID` | Yes for the workflow | `<mpg-cluster-id>` | GitHub repository variable |
-| `BACKUP_FLY_API_TOKEN` | Yes for the workflow | `<org-token-for-mpg-proxy>`; supplied to flyctl as `FLY_API_TOKEN` | GitHub `production` secret |
-| `BACKUP_DATABASE_URL` | Yes for backups and the restore guard | `postgresql://<reader>:<encoded-password>@127.0.0.1:16380/<db>?sslmode=require` | GitHub `production` secret / operator env |
+| `BACKUP_DATABASE_URL` | Yes for backups and the restore guard | Same direct Neon URI as `DATABASE_URL_DIRECT` | GitHub `production` secret / operator env |
 | `BACKUP_S3_ENDPOINT`, `BACKUP_S3_BUCKET` | Required for object storage | `https://t3.storage.dev`, `<private-backup-bucket>` | GitHub `production` secrets / operator env |
 | `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | Required for object storage | `<backup-access-key>`, `<backup-secret-key>` | GitHub `production` secrets / operator env |
 | `BACKUP_S3_REGION`, `BACKUP_PREFIX`, `BACKUP_RETENTION_DAYS` | Optional | `auto`, `database`, `30` | GitHub repository variables / operator env |
-| `TARGET_DATABASE_URL` | Required for restore | `postgresql://<restore-owner>:<encoded-password>@127.0.0.1:16381/<restore_db>?sslmode=require` | Operator env |
+| `TARGET_DATABASE_URL` | Required for restore | `postgresql://<restore-owner>:<encoded-password>@<restore-endpoint>.eu-central-1.aws.neon.tech/<restore_db>?sslmode=require` | Operator env |
 | `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` | Local test only | `localhost`, `5432`, `<local-role>`, `<local-password>` | Local environment for the backup round-trip |
 | `LEKPLATSKARTAN_TEST_POSTGRES` | Optional for backend tests | `Host=localhost;Port=5432;Database=postgres;Username=<local-role>;Password=<local-password>` | Local environment; tests otherwise use Testcontainers |
 
-See the [backup and restore runbook](backup-restore.md) for private database access and retention.
+See the [backup and restore runbook](backup-restore.md) for direct TLS access and retention.
+
+Workflows pin actions to full release commit SHAs and container images by digest. Dependabot covers GitHub Actions, the Dockerfile and Docker Compose. When updating a pin manually, verify the upstream release tag's commit (dereference annotated tags) or the registry's manifest index digest for the stated image tag. Update the version comment or tag with its pin and run CI.
 
 ## Machines and background jobs
 
 Start with one Machine using `shared-cpu-1x` and 1 GB of RAM. SkiaSharp can hold several decoded image buffers and ONNX Runtime holds the YuNet model and inference buffers. Watch Fly memory and worker logs before raising upload dimensions or reducing memory. The image uses Fly health checks with no extra probe tools.
 
-Deploy with `fly deploy --remote-only --ha=false`, then confirm `fly scale count 1 --app lekplatskartan`. The Machine stays up at idle so the photo queue, cleanup and periodic aggregation continue running. To change the deployment region, edit `primary_region` in `fly.toml` before provisioning and choose the same Managed Postgres region. For an existing app, coordinate a database move if needed and explicitly move the Machine, then check its region with `fly status`.
+Deploy in Frankfurt (`fra`) with `fly deploy --remote-only --ha=false`. Confirm one Machine is provisioned with `fly status` and use `fly scale count 1 --app lekplatskartan` if needed.
 
 To scale HTTP later, first stop background jobs on the web process. Define these commands under `[processes]` in `fly.toml`:
 
@@ -156,9 +189,6 @@ Set `processes = ["app"]` under both `[http_service]` and `[checks.liveness]`. D
 
 ## Machine lifecycle (auto stop)
 
-`fly.toml` lets the single app Machine stop when idle (`auto_stop_machines = "stop"`,
-`auto_start_machines = true`, `min_machines_running = 0`), which fits accounts on starter
-credits. The in-process photo worker and the aggregation job only run while the Machine is up and
-catch up from the database queue after a start. For an always-on setup, set
-`auto_stop_machines = "off"`, `auto_start_machines = false` and `min_machines_running = 1`, and keep
-exactly one Machine (`fly scale count 1`).
+`fly.toml` lets the single Machine stop when idle with `auto_stop_machines = "stop"`, `auto_start_machines = true` and `min_machines_running = 0`. The photo worker, retention cleanup and aggregation job only run while the Machine is up. After the next request starts it, the photo worker resumes polling and cleanup runs a sweep. Aggregation catches up on its next scheduled tick if the Machine stays up that long. Uploads and quarantine objects may remain past the configured retention window when nobody visits.
+
+For always-on operation, set `auto_stop_machines = "off"`, `auto_start_machines = false` and `min_machines_running = 1` under `[http_service]` in `fly.toml`. Redeploy with `fly deploy --remote-only --ha=false` and confirm one Machine stays started. The Frankfurt `shared-cpu-1x` Machine with 1 GB of RAM then accrues compute charges continuously. [Fly pricing](https://fly.io/docs/about/pricing/)

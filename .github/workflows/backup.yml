@@ -23,8 +23,6 @@ jobs:
         id: config
         env:
           BACKUPS_ENABLED: ${{ vars.BACKUPS_ENABLED }}
-          BACKUP_FLY_API_TOKEN: ${{ secrets.BACKUP_FLY_API_TOKEN }}
-          BACKUP_MPG_CLUSTER_ID: ${{ vars.BACKUP_MPG_CLUSTER_ID }}
           BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
           BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
           BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
@@ -36,7 +34,7 @@ jobs:
             exit 0
           fi
           missing=false
-          for name in BACKUP_FLY_API_TOKEN BACKUP_MPG_CLUSTER_ID BACKUP_DATABASE_URL BACKUP_S3_ENDPOINT \
+          for name in BACKUP_DATABASE_URL BACKUP_S3_ENDPOINT \
             BACKUP_S3_BUCKET BACKUP_S3_ACCESS_KEY_ID BACKUP_S3_SECRET_ACCESS_KEY; do
             if [[ -z "${!name}" ]]; then
               echo "::notice::Missing backup configuration: $name"
@@ -46,14 +44,10 @@ jobs:
           if [[ "$missing" == false ]]; then
             echo 'enabled=true' >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: steps.config.outputs.enabled == 'true'
         with:
           persist-credentials: false
-      - uses: superfly/flyctl-actions/setup-flyctl@1.6
-        if: steps.config.outputs.enabled == 'true'
-        with:
-          version: 0.5.31
       - name: Install PostgreSQL 17 client
         if: steps.config.outputs.enabled == 'true'
         run: |
@@ -67,11 +61,9 @@ jobs:
           timeout 120 sudo apt-get install -y --no-install-recommends postgresql-client-17
           echo '/usr/lib/postgresql/17/bin' >> "$GITHUB_PATH"
           timeout 10 aws --version
-      - name: Dump and upload over the private database tunnel
+      - name: Dump directly from Neon and upload
         if: steps.config.outputs.enabled == 'true'
         env:
-          FLY_API_TOKEN: ${{ secrets.BACKUP_FLY_API_TOKEN }}
-          BACKUP_MPG_CLUSTER_ID: ${{ vars.BACKUP_MPG_CLUSTER_ID }}
           BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
           BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
           BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
@@ -80,22 +72,4 @@ jobs:
           BACKUP_PREFIX: ${{ vars.BACKUP_PREFIX }}
           BACKUP_RETENTION_DAYS: ${{ vars.BACKUP_RETENTION_DAYS }}
           BACKUP_S3_REGION: ${{ vars.BACKUP_S3_REGION }}
-        run: |
-          set -euo pipefail
-          proxy_log=$(mktemp)
-          nohup timeout 24m flyctl mpg proxy "$BACKUP_MPG_CLUSTER_ID" --bind-addr 127.0.0.1 --local-port 16380 > "$proxy_log" 2>&1 &
-          proxy_pid=$!
-          trap 'kill "$proxy_pid" 2>/dev/null || true; wait "$proxy_pid" 2>/dev/null || true; rm -f -- "$proxy_log"' EXIT
-          for _ in {1..30}; do
-            if ! kill -0 "$proxy_pid" 2>/dev/null; then
-              echo '::error::Fly MPG proxy exited. Check the cluster ID and organization token permissions.'
-              exit 1
-            fi
-            if timeout 4 pg_isready -h 127.0.0.1 -p 16380 -t 2 -q; then
-              timeout 20m scripts/backup-db.sh
-              exit
-            fi
-            sleep 2
-          done
-          echo '::error::Fly MPG proxy did not become ready.'
-          exit 1
+        run: timeout 20m scripts/backup-db.sh

@@ -6,6 +6,20 @@ import sys
 from urllib.parse import parse_qsl, unquote, urlsplit
 
 
+def neon_host(host):
+    return host.rstrip(".").lower().endswith(".neon.tech")
+
+
+def target_identity(environment):
+    host = environment["PGHOST"].lower().rstrip(".")
+    if host in ("localhost", "127.0.0.1", "::1"):
+        host = "localhost"
+    if neon_host(host):
+        endpoint, _, domain = host.partition(".")
+        host = f"{endpoint.removesuffix('-pooler')}.{domain}"
+    return host, environment["PGPORT"], environment["PGDATABASE"]
+
+
 def connection(variable):
     value = os.environ.get(variable, "")
     try:
@@ -35,7 +49,10 @@ def connection(variable):
             "sslmode": "PGSSLMODE",
             "sslrootcert": "PGSSLROOTCERT",
             "connect_timeout": "PGCONNECT_TIMEOUT",
+            "channel_binding": "PGCHANNELBINDING",
         }
+        if neon_host(url.hostname):
+            env.update(PGSSLMODE="require", PGCONNECT_TIMEOUT="30")
         seen = set()
         for key, option in parse_qsl(url.query, strict_parsing=True, errors="strict"):
             if key not in aliases or key in seen:
@@ -50,9 +67,26 @@ def connection(variable):
 
 
 if __name__ == "__main__":
-    database, environment = connection(sys.argv[1])
+    variable = sys.argv[1]
+    database, environment = connection(variable)
     command = sys.argv[2:]
-    if command:
+    if command == ["--check-restore-target"]:
+        sources = ["BACKUP_DATABASE_URL"]
+        if os.environ.get("DATABASE_URL_DIRECT"):
+            sources.append("DATABASE_URL_DIRECT")
+        for source in sources:
+            _, production = connection(source)
+            if target_identity(environment) == target_identity(production):
+                sys.exit("Restore target matches a production host, port and database. "
+                         "Use --force-production only for intentional recovery.")
+    elif command == ["--check-backup-source"]:
+        host = environment["PGHOST"].lower().rstrip(".")
+        if neon_host(host):
+            if host.split(".", 1)[0].endswith("-pooler"):
+                sys.exit("BACKUP_DATABASE_URL must use the direct Neon host.")
+            if environment["PGSSLMODE"] not in ("require", "verify-ca", "verify-full"):
+                sys.exit("BACKUP_DATABASE_URL must require TLS for Neon.")
+    elif command:
         os.execvpe(command[0], command, environment)
     else:
         print(database)

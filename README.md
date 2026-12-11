@@ -59,7 +59,11 @@ The project does not use Google Places as a data source, because, according to t
 
 ## Production deployment
 
-The Fly.io deployment targets `https://lekplatskartan.fly.dev` with Managed Postgres, PostGIS and private Tigris storage. The release step applies database migrations before the app starts. One Machine serves the site and runs the photo and aggregation jobs. Successful main-branch CI can deploy the tested revision when the Fly deploy token is configured.
+Every deploy and scheduled backup runs in the GitHub environment `production`, which is limited to `main` and requires Alexander's approval in GitHub before the job starts. `FLY_API_TOKEN` is an environment secret of `production` only.
+
+Production runs at `https://lekplatskartan.fly.dev` on one auto-stopping Fly Machine in Frankfurt (`fra`). Deploy with `fly deploy --remote-only --ha=false` or let successful main-branch CI deploy the tested revision with a configured deploy token. Photo processing, cleanup and aggregation run while the Machine is up. Private Tigris photo storage uses the EU-only bucket location.
+
+Create a Neon Free project in AWS Frankfurt (`eu-central-1`) with PostgreSQL 17 and PostGIS. Set the pooled URI as `DATABASE_URL` and use the direct URI without the `-pooler` suffix for `DATABASE_URL_DIRECT` and `BACKUP_DATABASE_URL`. The Fly release step applies migrations over the direct connection. Neon suspends after five idle minutes, so the first request can wait for both Neon and Fly to start. The Free plan currently includes 1 GB of storage and a limited instant restore window. Keep daily logical backups for longer recovery. [Neon pricing](https://neon.com/pricing)
 
 - [Production configuration](docs/configuration.md)
 - [Launch checklist](docs/launch-checklist.md)
