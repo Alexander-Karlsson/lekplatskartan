@@ -15,6 +15,8 @@ public sealed class PhotoProcessor(
     AppDbContext db, IBlobStorage storage, PhotoImages images, IFaceDetector detector, PhotoOptions options,
     PhotoCleanup cleanup, CommunityTrust trust, TimeProvider clock, ILogger<PhotoProcessor> logger) : IPhotoProcessor
 {
+    private const string MissingOriginalReason = "Originalfilen saknas eller har gått ut.";
+
     public Task<bool> ProcessNext(CancellationToken ct) => ProcessQueued(null, ct);
 
     public Task<bool> ProcessPhoto(Guid id, CancellationToken ct) => ProcessQueued(id, ct);
@@ -48,17 +50,15 @@ public sealed class PhotoProcessor(
         {
             Reject(photo, error.Message);
         }
+        catch (MissingOriginalException)
+        {
+            logger.LogWarning("Original missing for photo {PhotoId}, attempt {Attempt}.", photo.Id, photo.Attempts);
+            RetryOrReject(photo, "OriginalMissing", MissingOriginalReason);
+        }
         catch (Exception error) when (!ct.IsCancellationRequested)
         {
             logger.LogError(error, "Photo job failed for {PhotoId}, attempt {Attempt}.", photo.Id, photo.Attempts);
-            photo.LastError = error.GetType().Name;
-            photo.Status = "pending";
-            photo.RetryAt = clock.GetUtcNow().AddSeconds(photo.Attempts * 10);
-            if (photo.Attempts >= 3)
-            {
-                Reject(photo, "Bilden kunde inte bearbetas.");
-                cleanup.QueueVariants(photo, includePrivate: true);
-            }
+            RetryOrReject(photo, error.GetType().Name, "Bilden kunde inte bearbetas.");
         }
 
         if (photo.ProcessedAt is not null)
@@ -77,7 +77,7 @@ public sealed class PhotoProcessor(
         var metadata = await storage.Stat(false, originalKey, ct);
         if (metadata is null)
         {
-            throw new InvalidPhotoException("Originalfilen saknas eller har gått ut.");
+            throw MissingOriginal(photo);
         }
         if (photo.Size <= 0 || photo.Size > options.MaxBytes || metadata.Size != photo.Size ||
             (metadata.ContentType is not null && metadata.ContentType != photo.ContentType))
@@ -85,7 +85,7 @@ public sealed class PhotoProcessor(
             throw new InvalidPhotoException("Filens storlek eller typ stämmer inte med uppladdningen.");
         }
         await using var source = await storage.Read(false, originalKey, ct)
-            ?? throw new InvalidPhotoException("Originalfilen saknas.");
+            ?? throw MissingOriginal(photo);
         using var bytes = await PhotoImages.ReadBounded(source, metadata.Size, ct);
         using var bitmap = images.Decode(bytes, photo.ContentType, metadata.Size);
         var faces = detector.Detect(bitmap);
@@ -109,6 +109,23 @@ public sealed class PhotoProcessor(
         photo.Status = approved ? "approved" : "pending";
     }
 
+    private Exception MissingOriginal(Photo photo) =>
+        photo.CreatedAt + TimeSpan.FromHours(options.RetentionHours) <= clock.GetUtcNow()
+            ? new InvalidPhotoException(MissingOriginalReason)
+            : new MissingOriginalException();
+
+    private void RetryOrReject(Photo photo, string error, string rejectionReason)
+    {
+        photo.LastError = error;
+        photo.Status = "pending";
+        photo.RetryAt = clock.GetUtcNow().AddSeconds(photo.Attempts * 10);
+        if (photo.Attempts >= 3)
+        {
+            Reject(photo, rejectionReason);
+            cleanup.QueueVariants(photo, includePrivate: true);
+        }
+    }
+
     private void Reject(Photo photo, string reason)
     {
         photo.Status = "rejected";
@@ -125,6 +142,8 @@ public sealed class PhotoProcessor(
         }
     }
 }
+
+internal sealed class MissingOriginalException : Exception;
 
 public sealed class PhotoCleanup(
     AppDbContext db, IBlobStorage storage, PhotoOptions options, TimeProvider clock, ILogger<PhotoCleanup> logger)
