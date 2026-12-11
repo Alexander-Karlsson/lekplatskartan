@@ -40,6 +40,26 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - run: timeout 600 docker build --load --tag lekplatskartan:ci .
+      - name: Check published assets and native libraries
+        run: |
+          timeout 30 docker run --rm -i --entrypoint sh lekplatskartan:ci -es <<'SH'
+            test "$(id -u)" -ne 0
+            test -r /app/wwwroot/index.html
+            test -s /app/models/face_detection_yunet_2023mar.onnx
+            for library in libSkiaSharp.so libonnxruntime.so libonnxruntime_providers_shared.so; do
+              dependencies=$(ldd "/app/runtimes/linux-x64/native/$library")
+              case "$dependencies" in
+                *"not found"*) printf "%s\n" "$dependencies"; exit 1 ;;
+              esac
+            done
+          SH
+
   e2e:
     runs-on: ubuntu-latest
     services:

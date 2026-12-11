@@ -1,20 +1,53 @@
 using Lekplatskartan.Api.Accounts;
 using Lekplatskartan.Api.Data;
 using Lekplatskartan.Api.Community;
+using Lekplatskartan.Api.Deployment;
 using Lekplatskartan.Api.Endpoints;
 using Lekplatskartan.Api.Seo;
 using Lekplatskartan.Api.Photos;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
-var builder = WebApplication.CreateBuilder(args);
-var connectionString = builder.Configuration.GetConnectionString("Default")
-    ?? throw new InvalidOperationException("ConnectionStrings:Default is required.");
-var migrateOnStartup = builder.Configuration.GetValue<bool?>("Database:MigrateOnStartup");
+var migrateOnly = args is ["--migrate"];
+var builder = WebApplication.CreateBuilder(migrateOnly ? [] : args);
+var production = builder.Environment.IsProduction();
+if (production)
+{
+    builder.Logging.ClearProviders();
+    builder.Logging.AddJsonConsole(options =>
+    {
+        options.UseUtcTimestamp = true;
+        options.TimestampFormat = "yyyy-MM-dd'T'HH:mm:ss.fff'Z'";
+    });
+}
 
-builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseNpgsql(connectionString, postgres => postgres.UseNetTopologySuite()));
+builder.Services.AddDbContext<AppDbContext>((services, options) =>
+    options.UseNpgsql(services.GetRequiredService<IConfiguration>().GetConnectionString("Default")
+        ?? throw new InvalidOperationException("ConnectionStrings:Default is required."),
+        postgres => postgres.UseNetTopologySuite()));
+
+if (migrateOnly)
+{
+    await using var release = builder.Build();
+    return await DatabaseMigration.RunReleaseAsync(release.Services);
+}
+
+if (!production && builder.Configuration.GetConnectionString("Default") is null)
+{
+    throw new InvalidOperationException("ConnectionStrings:Default is required.");
+}
+var migrateOnStartup = production ? false : builder.Configuration.GetValue<bool?>("Database:MigrateOnStartup");
+if (production)
+{
+    builder.Services.AddSingleton<IValidateOptions<ProductionOptions>, ProductionOptionsValidator>();
+    builder.Services.AddOptions<ProductionOptions>()
+        .Configure<IConfiguration>((options, config) => options.Read(config))
+        .ValidateOnStart();
+    builder.Services.AddDataProtection().SetApplicationName("Lekplatskartan").PersistKeysToDbContext<AppDbContext>();
+}
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("postgres", tags: ["ready"]);
 builder.Services.AddOpenApi();
 builder.Services.AddResponseCompression(options =>
@@ -40,6 +73,12 @@ builder.Services.AddSingleton<SpaTemplate>();
 builder.Services.AddHostedService<AggregationJob>();
 
 var app = builder.Build();
+
+if (production)
+{
+    // Validate before middleware setup reads storage URLs for CSP.
+    _ = app.Services.GetRequiredService<IOptions<ProductionOptions>>().Value;
+}
 
 if (migrateOnStartup is true)
 {
@@ -110,5 +149,6 @@ app.UseAuthorization();
 app.UseApiAntiforgery();
 
 await app.RunAsync();
+return 0;
 
 public partial class Program;

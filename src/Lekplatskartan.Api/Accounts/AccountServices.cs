@@ -160,16 +160,23 @@ internal static class AccountServices
         builder.Services.Configure<ForwardedHeadersOptions>(options =>
         {
             options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+            var proxies = config.GetSection("Proxy:KnownProxies").Get<string[]>() ?? [];
+            var networks = config.GetSection("Proxy:KnownNetworks").Get<string[]>() ?? [];
             if (config.GetValue<bool>("Proxy:UseFlyHeaders"))
             {
                 options.ForwardedForHeaderName = "Fly-Client-IP";
-                options.ForwardedProtoHeaderName = "Fly-Forwarded-Proto";
+                if (proxies.Length == 0 && networks.Length == 0)
+                {
+                    // This mode requires the listener to be reachable only through Fly Proxy.
+                    options.KnownProxies.Clear();
+                    options.KnownIPNetworks.Clear();
+                }
             }
-            foreach (var address in config.GetSection("Proxy:KnownProxies").Get<string[]>() ?? [])
+            foreach (var address in proxies)
             {
                 options.KnownProxies.Add(IPAddress.Parse(address));
             }
-            foreach (var network in config.GetSection("Proxy:KnownNetworks").Get<string[]>() ?? [])
+            foreach (var network in networks)
             {
                 options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(network));
             }
@@ -199,7 +206,24 @@ internal static class AccountServices
             $"connect-src 'self' {tileSources} {uploadOrigin}; img-src 'self' data: blob: {tileSources} {mediaOrigin}; " +
             "worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 
+        if (app.Configuration.GetValue<bool>("Proxy:UseFlyHeaders"))
+        {
+            app.Use(async (ctx, next) =>
+            {
+                // Fly documents X-Forwarded-Proto. Accept the Fly-specific alias when it is absent.
+                var headers = ctx.Request.Headers;
+                if (!headers.ContainsKey("X-Forwarded-Proto") && headers.TryGetValue("Fly-Forwarded-Proto", out var proto))
+                {
+                    headers["X-Forwarded-Proto"] = proto;
+                }
+                await next(ctx);
+            });
+        }
         app.UseForwardedHeaders();
+        if (app.Environment.IsProduction())
+        {
+            app.UseHsts();
+        }
         app.Use(async (ctx, next) =>
         {
             ctx.Response.Headers.ContentSecurityPolicy = csp;

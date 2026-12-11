@@ -2,7 +2,7 @@
 
 Lekplatskartan is a developer-portfolio project by Alexander Karlsson: a Swedish map for parents who want to find a playground that suits their child's age and the needs of the day. Tags, ratings, photos and experiences from other visitors make it easier to find, for example, a fenced playground with shade or a place that works for a two-year-old.
 
-**Status · PR 7 of 8 complete.** The pilot area is Trollhättan and Vänersborg. Accounts and favourites, tags, ratings, reviews, SEO pages, photos, community contributions with moderation, and the PWA with accessibility and performance work are in `main` or this branch. The next milestone is [PR 8](#milestones).
+**Status · PR 8 deployment groundwork.** The pilot area is Trollhättan and Vänersborg. Production launch is tracked in the [launch checklist](docs/launch-checklist.md).
 
 ## Features
 
@@ -56,6 +56,14 @@ Accounts, favourites, tags, reviews, photos, community contributions, moderation
 Playground data comes from OpenStreetMap (ODbL) and municipal open data with a documented licence for each source. The map and the place card show **© OpenStreetMap contributors**. The project code is [MIT licensed](LICENSE).
 
 The project does not use Google Places as a data source, because, according to the project's investigation, its terms on storage and use as a map directory are incompatible with a persistent playground database. See the [Google Places decision](docs/google-places-decision.md) and the [project plan](docs/plan.md).
+
+## Production deployment
+
+The Fly.io deployment targets `https://lekplatskartan.fly.dev` with Managed Postgres, PostGIS and private Tigris storage. The release step applies database migrations before the app starts. One Machine serves the site and runs the photo and aggregation jobs. Successful main-branch CI can deploy the tested revision when the Fly deploy token is configured.
+
+- [Production configuration](docs/configuration.md)
+- [Launch checklist](docs/launch-checklist.md)
+- [Backup and restore runbook](docs/backup-restore.md)
 
 ## Run locally
 
@@ -431,7 +439,7 @@ docker-compose.yml
 - [x] PR 5 · Photos
 - [x] PR 6 · New places, corrections, reports and moderation
 - [x] PR 7 · PWA, accessibility and performance
-- [ ] PR 8 · Operations, observability, launch and optional Google additions
+- [ ] PR 8 · Deployment groundwork and production launch
 
 ## Contributing
 

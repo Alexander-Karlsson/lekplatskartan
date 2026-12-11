@@ -242,7 +242,7 @@ internal static class AuthEndpoints
     {
         var config = ctx.RequestServices.GetRequiredService<IConfiguration>();
         var env = ctx.RequestServices.GetRequiredService<IWebHostEnvironment>();
-        var configured = config["Auth:PublicOrigin"];
+        var configured = config["Auth:PublicOrigin"] ?? (env.IsProduction() ? config["Site:BaseUrl"] : null);
         var requestOrigin = $"{ctx.Request.Scheme}://{ctx.Request.Host}";
         var local = env.IsDevelopment() || env.IsEnvironment("E2E");
         if (!Uri.TryCreate(configured ?? requestOrigin, UriKind.Absolute, out var origin) ||

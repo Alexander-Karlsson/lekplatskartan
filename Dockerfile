@@ -19,9 +19,12 @@ RUN dotnet publish src/Lekplatskartan.Api -c Release --no-restore -o /app/publis
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
+ENV ASPNETCORE_URLS=http://+:8080 \
+    DOTNET_gcServer=0
 COPY --from=api-build /app/publish ./
 COPY --from=web-build /build/web/dist ./wwwroot/
 RUN mkdir -p /app/App_Data/mail /app/App_Data/uploads && chown -R "$APP_UID" /app/App_Data
 USER $APP_UID
 EXPOSE 8080
-ENTRYPOINT ["dotnet", "Lekplatskartan.Api.dll"]
+# Fly and other orchestrators probe the HTTP health endpoints.
+CMD ["dotnet", "Lekplatskartan.Api.dll"]

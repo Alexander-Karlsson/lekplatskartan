@@ -3,6 +3,7 @@ using Lekplatskartan.Api.Accounts;
 using Lekplatskartan.Domain;
 using Lekplatskartan.Api.Photos;
 using Lekplatskartan.Api.Community;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -10,7 +11,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Lekplatskartan.Api.Data;
 
-public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbContext<AppUser, IdentityRole<Guid>, Guid>(options)
+public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
+    : IdentityDbContext<AppUser, IdentityRole<Guid>, Guid>(options), IDataProtectionKeyContext
 {
     public DbSet<Place> Places => Set<Place>();
 
@@ -19,6 +21,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
     public DbSet<ImportRun> ImportRuns => Set<ImportRun>();
 
     public DbSet<Favorite> Favorites => Set<Favorite>();
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     public DbSet<Tag> Tags => Set<Tag>();
     public DbSet<TagVote> TagVotes => Set<TagVote>();
@@ -37,6 +40,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        modelBuilder.Entity<DataProtectionKey>().ToTable("data_protection_keys");
 
         var user = modelBuilder.Entity<AppUser>();
         user.ToTable("users");

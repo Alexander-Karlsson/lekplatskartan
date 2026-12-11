@@ -173,6 +173,8 @@ test('opens the map and login form at the project viewport', async ({ page, view
     await page.mouse.move(start.x, start.y);
     await page.mouse.down();
     await page.mouse.move(start.x, start.y - 270, { steps: 20 });
+    // Pause before release so this gesture tests the drag position without fling velocity.
+    await page.waitForTimeout(110);
     await page.mouse.up();
     await expect(frame).toHaveAttribute('data-snap', 'half');
   } else {
