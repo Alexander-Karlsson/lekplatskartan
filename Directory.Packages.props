@@ -16,7 +16,7 @@
     <PackageVersion Include="OsmSharp" Version="6.2.0" />
     <PackageVersion Include="AWSSDK.S3" Version="4.1.4.3" />
     <PackageVersion Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
-    <PackageVersion Include="SkiaSharp" Version="3.119.4" />
+    <PackageVersion Include="SkiaSharp" Version="4.159.0" />
     <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="3.119.4" />
     <PackageVersion Include="CsvHelper" Version="33.1.0" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
