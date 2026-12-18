@@ -17,7 +17,7 @@ COPY src/ src/
 COPY models/ models/
 RUN dotnet publish src/Lekplatskartan.Api -c Release --no-restore -o /app/publish
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 WORKDIR /app
 COPY --from=api-build /app/publish ./
 COPY --from=web-build /build/web/dist ./wwwroot/
