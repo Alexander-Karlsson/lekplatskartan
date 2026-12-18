@@ -94,7 +94,7 @@ jobs:
           timeout 45 curl --retry 30 --retry-connrefused --retry-delay 1 --fail --silent --show-error http://localhost:5080/health/ready
           timeout 45 curl --retry 30 --retry-connrefused --retry-delay 1 --fail --silent --show-error http://localhost:5081/health/ready
           timeout 540 npm --prefix web run test:e2e
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: playwright-report
@@ -145,7 +145,7 @@ jobs:
           trap 'kill "$api_pid" 2>/dev/null || true' EXIT
           timeout 45 curl --retry 30 --retry-connrefused --retry-delay 1 --fail --silent --show-error http://localhost:5080/health/ready
           (cd web && timeout 540 npx --no-install lhci autorun)
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: lighthouse-report
