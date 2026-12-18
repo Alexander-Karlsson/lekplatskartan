@@ -14,7 +14,7 @@
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL.NetTopologySuite" Version="10.0.4" />
     <PackageVersion Include="NetTopologySuite" Version="2.6.0" />
     <PackageVersion Include="OsmSharp" Version="6.2.0" />
-    <PackageVersion Include="AWSSDK.S3" Version="4.1.4.3" />
+    <PackageVersion Include="AWSSDK.S3" Version="4.1.100.2" />
     <PackageVersion Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
     <PackageVersion Include="SkiaSharp" Version="3.119.4" />
     <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="3.119.4" />
